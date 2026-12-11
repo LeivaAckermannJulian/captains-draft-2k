@@ -400,3 +400,13 @@ test("a guest cannot rebuild the bracket or stats: those buttons are hidden", as
   await settleAll(host, a);
   assert.equal(a.ls("cd2k.draft"), null);                            // guests never save the host's draft
 });
+
+test("a browser without WebRTC gets an explanation instead of a cryptic code", async t => {
+  const bus = createBus(); bus.fail = "browser-incompatible";
+  const host = await boot(t, { peer: bus });
+  host.click("#btnCreateRoom"); await host.settle(12);
+  assert.match(host.$("roomMsg").textContent, /blocks online rooms \(WebRTC\)/);
+  const guest = await boot(t, { peer: bus, search: "?room=x&as=A" });
+  await guest.settle(12);
+  assert.match(guest.$("lobbyMsg").textContent, /blocks online rooms \(WebRTC\)/);
+});

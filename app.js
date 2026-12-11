@@ -782,6 +782,7 @@ $("btnTourReset").addEventListener("click", () => ask(t("askTourReset"), () => {
 /* ---------- Online room (the host page runs the draft; guests mirror it) ---------- */
 const sync = () => { if (net.role === "host") for (const c of net.conns) c.send(snapshot()); };
 const snapshot = () => ({ t: "state", D, sel, paused, turnLeft, ov: overrides });
+const peerErr = e => e.type === "browser-incompatible" ? t("roomIncompat") : t("roomError", { e: e.type || "error" });
 let peerLoading = null;
 const loadPeer = () => window.Peer ? Promise.resolve() : peerLoading || (peerLoading = new Promise((res, rej) => {
   const sc = document.createElement("script"); sc.src = "vendor/peerjs.min.js"; sc.dataset.peer = "1";
@@ -833,7 +834,7 @@ $("btnCreateRoom").addEventListener("click", async () => {
     c.on("data", m => hostMsg(c, m));
     c.on("close", () => { net.conns = net.conns.filter(x => x !== c); renderRoom(); });
   });
-  net.peer.on("error", e => { closeRoom(); $("roomMsg").textContent = t("roomError", { e: e.type || "error" }); });
+  net.peer.on("error", e => { closeRoom(); $("roomMsg").textContent = peerErr(e); });
 });
 $("btnCloseRoom").addEventListener("click", () => { closeRoom(); $("roomMsg").textContent = ""; });
 $("roomLinks").addEventListener("click", async e => {
@@ -864,7 +865,7 @@ async function startClient(){
   $("lobbyMsg").textContent = t("lobbyConnecting");
   try { await loadPeer(); } catch { $("lobbyMsg").textContent = t("roomNoLib"); return; }
   net.peer = new window.Peer();
-  net.peer.on("error", e => { $("lobbyMsg").textContent = t("roomError", { e: e.type || "error" }); });
+  net.peer.on("error", e => { $("lobbyMsg").textContent = peerErr(e); });
   net.peer.on("open", () => {
     const conn = net.conn = net.peer.connect(net.room, { reliable: true, serialization: "json" });
     conn.on("open", () => conn.send({ t: "hello", as: net.as }));
