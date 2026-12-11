@@ -6,7 +6,10 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k){ try { localStorage.removeItem(k); } catch {} }
 };
-const K = { cfg: "cd2k.cfg", ratings: "cd2k.ratings", draft: "cd2k.draft", sound: "cd2k.sound" };
+const K = { cfg: "cd2k.cfg", ratings: "cd2k.ratings", draft: "cd2k.draft", sound: "cd2k.sound", history: "cd2k.history", tour: "cd2k.tour" };
+// Online room: "off", "host" (this page runs the draft) or "client" (opened from a room link).
+const qp = new URLSearchParams(location.search);
+const net = { role: qp.get("room") ? "client" : "off", as: ["A", "B", "S"].includes(qp.get("as")) ? qp.get("as") : "S", room: qp.get("room"), peer: null, conn: null, conns: [], key: "", sent: "", lost: false };
 
 /* ---------- Teams ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -56,7 +59,7 @@ const PRESETS = {
   bo3: ["F-ban","S-ban","F-ban","S-ban","F-pick","S-pick","S-pick","F-pick","S-ban","F-ban","S-pick","F-pick"],
   bo5: ["F-ban","S-ban","F-ban","S-ban","F-ban","S-ban","F-pick","S-pick","S-pick","F-pick","S-ban","F-ban","S-ban","F-ban","S-pick","F-pick","F-pick","S-pick","F-ban","S-ban","F-pick","S-pick"]
 };
-const defCfg = { nameA: "", nameB: "", first: "A", timerOn: true, turnSec: 30, reserveSec: 0, seq: PRESETS.quick.slice(), preset: "quick", poolMax: 30, pool: allIds(), cats: ["current"] };
+const defCfg = { nameA: "", nameB: "", first: "A", timerOn: true, turnSec: 30, reserveSec: 0, seq: PRESETS.quick.slice(), preset: "quick", poolMax: 30, pool: allIds(), cats: ["current"], noRepeat: false, ovrCap: 0, used: [] };
 let cfg = { ...defCfg, ...store.get(K.cfg, {}) };
 // migrate settings saved by the first (Spanish-only) version
 const OLD_PRESETS = { "1v1 rápido": "quick", "Serie Bo3": "bo3", "Serie Bo5": "bo5" };
@@ -66,6 +69,9 @@ if (cfg.nameB === "Capitán B") cfg.nameB = "";
 cfg.cats = (Array.isArray(cfg.cats) ? cfg.cats : ["current"]).filter(c => CATS.includes(c));
 if (!cfg.cats.length) cfg.cats = ["current"];
 cfg.poolMax = Math.max(1, Math.min(teams.length, parseInt(cfg.poolMax) || 30));
+cfg.noRepeat = cfg.noRepeat === true;
+cfg.ovrCap = Math.max(0, Math.min(2000, parseInt(cfg.ovrCap) || 0));
+cfg.used = (Array.isArray(cfg.used) ? cfg.used : []).filter((id, i, a) => team(id) && a.indexOf(id) === i);
 cfg.pool = (Array.isArray(cfg.pool) ? cfg.pool : allIds()).filter((id, i, a) => team(id) && cfg.cats.includes(team(id).cat) && a.indexOf(id) === i).slice(0, cfg.poolMax);
 
 function readCfg(){
@@ -75,12 +81,15 @@ function readCfg(){
   cfg.timerOn = $("timerOn").checked;
   cfg.turnSec = Math.max(5, Math.min(600, parseInt($("turnSec").value) || 30));
   cfg.reserveSec = Math.max(0, Math.min(900, parseInt($("reserveSec").value) || 0));
+  cfg.noRepeat = $("noRepeat").checked;
+  cfg.ovrCap = Math.max(0, Math.min(2000, parseInt($("ovrCap").value) || 0));
   store.set(K.cfg, cfg);
 }
 function fillCfg(){
   $("nameA").value = cfg.nameA; $("nameB").value = cfg.nameB;
   $("first").value = cfg.first; $("timerOn").checked = cfg.timerOn;
   $("turnSec").value = cfg.turnSec; $("reserveSec").value = cfg.reserveSec;
+  $("noRepeat").checked = cfg.noRepeat; $("ovrCap").value = cfg.ovrCap;
   syncFirstLabels(); renderPresets(); renderSeq();
 }
 function syncFirstLabels(){
@@ -122,22 +131,29 @@ const catSort = (a, b) => catOrder[a.cat] - catOrder[b.cat] || byName(a, b);
 function renderCats(){
   $("catSeg").innerHTML = CATS.map(c => `<button type="button" class="${cfg.cats.includes(c) ? "on" : ""}" data-cat="${c}" aria-pressed="${cfg.cats.includes(c)}">${esc(t("cat_" + c))}<i>${teams.filter(x => x.cat === c).length}</i></button>`).join("");
 }
+const usable = () => cfg.noRepeat ? cfg.pool.filter(id => !cfg.used.includes(id)) : cfg.pool;
 function renderPool(msg){
-  const need = cfg.seq.length, n = cfg.pool.length;
+  const need = cfg.seq.length, n = usable().length;
   $("poolMax").value = cfg.poolMax; $("poolMax").max = teams.length; renderCats();
-  $("poolCount").textContent = t("poolCount", { n, max: cfg.poolMax });
+  $("poolCount").textContent = t("poolCount", { n: cfg.pool.length, max: cfg.poolMax });
+  $("usedInfo").textContent = cfg.noRepeat ? t("usedInfo", { n: cfg.used.length }) : "";
+  $("btnResetUsed").hidden = !(cfg.noRepeat && cfg.used.length);
   $("poolChips").innerHTML = universe().sort(catSort).map(tm => {
-    const on = cfg.pool.includes(tm.id);
-    return `<button type="button" class="pchip${on ? " on" : ""}" data-id="${tm.id}" aria-pressed="${on}" title="${esc(tm.name)}">${crest(tm)}<span>${esc(tm.id)}</span></button>`;
+    const on = cfg.pool.includes(tm.id), used = cfg.noRepeat && cfg.used.includes(tm.id);
+    return `<button type="button" class="pchip${on ? " on" : ""}${used ? " used" : ""}" data-id="${tm.id}" aria-pressed="${on}" title="${esc(tm.name)}">${crest(tm)}<span>${esc(tm.id)}</span></button>`;
   }).join("");
   let text = t("poolHint"), warn = false;
   if (msg) { text = msg; warn = true; }
   else if (cfg.poolMax < need) { text = t("poolMaxLow", { need }); warn = true; }
   else if (n < need) { text = t("poolNeed", { need, n }); warn = true; }
+  const perCap = Math.max(seqCount("F-pick"), seqCount("S-pick"));
+  const low = usable().map(id => team(id).ovr).sort((a, b) => a - b).slice(0, perCap).reduce((x, v) => x + v, 0);
+  const capBad = cfg.ovrCap > 0 && low > cfg.ovrCap;
+  if (!warn && capBad) { text = t("capLow", { cap: cfg.ovrCap, min: low }); warn = true; }
   $("poolMsg").textContent = text;
   $("poolMsg").classList.toggle("warn", warn);
   const seqOk = need > 0 && need <= 30 && seqCount("F-pick") + seqCount("S-pick") > 0;
-  $("btnStart").disabled = !(seqOk && n >= need && n <= cfg.poolMax);
+  $("btnStart").disabled = !(seqOk && n >= need && !capBad);
 }
 const topBy = list => list.slice().sort((a, b) => b.ovr - a.ovr || byName(a, b)).slice(0, cfg.poolMax).map(x => x.id);
 function shuffle(a){ a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -169,25 +185,42 @@ const cur = () => D && D.steps[D.actions.length];
 const statusOf = id => D.actions.find(a => a.teamId === id);
 const inPool = id => !D.pool || D.pool.includes(id);
 const available = () => teams.filter(tm => inPool(tm.id) && !statusOf(tm.id));
+// OVR limit: on a pick turn, a team is allowed only if the captain can still complete their picks under the limit.
+const spent = cap => D.actions.filter(a => a.cap === cap && a.act === "pick").reduce((x, a) => x + team(a.teamId).ovr, 0);
+const picksLeft = cap => D.steps.slice(D.actions.length).filter(x => x.cap === cap && x.act === "pick").length;
+function allowed(id){
+  const st = cur();
+  if (!D.ovrCap || st.act !== "pick") return true;
+  const rest = available().filter(x => x.id !== id).map(x => x.ovr).sort((a, b) => a - b);
+  const reserve = rest.slice(0, picksLeft(st.cap) - 1).reduce((x, v) => x + v, 0);
+  return spent(st.cap) + team(id).ovr + reserve <= D.ovrCap;
+}
+function allowedList(){ const av = available(), ok = av.filter(x => allowed(x.id)); return ok.length ? ok : av; }
+const canPick = id => allowedList().some(x => x.id === id);
+const canAct = () => net.role !== "client" || (!!cur() && net.as === cur().cap);
 
+let pendingMatch = null;
 function newDraft(){
   readCfg();
   const firstCap = cfg.first === "coin" ? (Math.random() < .5 ? "A" : "B") : cfg.first;
   const other = firstCap === "A" ? "B" : "A";
   D = {
     nameA: cfg.nameA, nameB: cfg.nameB, firstCap, coin: cfg.first === "coin",
-    timerOn: cfg.timerOn, turnSec: cfg.turnSec, pool: cfg.pool.slice(),
+    id: Date.now(), tourMatch: pendingMatch, ovrCap: cfg.ovrCap,
+    timerOn: cfg.timerOn, turnSec: cfg.turnSec, pool: usable().slice(),
     steps: cfg.seq.map(s => { const [w, act] = s.split("-"); return { cap: w === "F" ? firstCap : other, act }; }),
     actions: [], reserve: { A: cfg.reserveSec, B: cfg.reserveSec }, games: null
   };
+  pendingMatch = null;
   startTurn(); save(); show("draft"); renderDraft();
   if (D.coin) toast(t("coinToast", { name: nameOf(firstCap) }));
 }
-function save(){ if (D) store.set(K.draft, D); }
+function save(){ if (D) store.set(K.draft, D); sync(); }
 function startTurn(){ turnLeft = D.turnSec; sel = null; paused = false; last = performance.now(); }
 
 function commit(id, auto){
-  const st = cur(); if (!st || statusOf(id) || !inPool(id)) return;
+  if (net.role === "client") { net.conn.send({ t: "commit", id }); return; }
+  const st = cur(); if (!st || !canPick(id)) return;
   D.actions.push({ teamId: id, cap: st.cap, act: st.act, auto: !!auto });
   beep(st.act === "ban" ? 300 : 760, .18, st.act === "ban" ? "sawtooth" : "triangle");
   if (!cur()) { finish(); return; }
@@ -202,12 +235,17 @@ function finish(){
   const pa = D.actions.filter(a => a.act === "pick" && a.cap === "A").length;
   const pb = D.actions.filter(a => a.act === "pick" && a.cap === "B").length;
   D.games = Array.from({ length: Math.min(pa, pb) }, () => ({ a: "", b: "", w: "" }));
+  if (cfg.noRepeat) {
+    cfg.used = [...new Set([...cfg.used, ...D.actions.filter(a => a.act === "pick").map(a => a.teamId)])];
+    store.set(K.cfg, cfg); renderPool();
+  }
   save(); beep(880, .3); setTimeout(() => beep(1175, .35), 160);
-  show("summary"); renderSummary();
+  afterSeries(); show("summary"); renderSummary();
 }
 
 function tick(){
   const now = performance.now(), dt = (now - last) / 1000; last = now;
+  if (net.role === "client") { clientTick(dt); return; }
   if (!D || !cur() || !D.timerOn || paused || $("draft").hidden) return;
   const cap = cur().cap;
   if (turnLeft > 0) {
@@ -220,11 +258,21 @@ function tick(){
   }
   if (turnLeft <= 0 && D.reserve[cap] <= 0) {
     D.reserve[cap] = 0;
-    const av = available();
-    const pick = sel && !statusOf(sel) && inPool(sel) ? sel : av[Math.floor(Math.random() * av.length)].id;
+    const av = allowedList();
+    const pick = sel && canPick(sel) ? sel : av[Math.floor(Math.random() * av.length)].id;
     commit(pick, true);
     return;
   }
+  if (net.role === "host") {
+    const k = Math.ceil(turnLeft) + "/" + Math.ceil(D.reserve[cap]);
+    if (k !== net.sent) { net.sent = k; sync(); }
+  }
+  renderClock();
+}
+function clientTick(dt){
+  if (!D || !cur() || !D.timerOn || paused || $("draft").hidden) return;
+  if (turnLeft > 0) turnLeft = Math.max(0, turnLeft - dt);
+  else D.reserve[cur().cap] = Math.max(0, D.reserve[cur().cap] - dt);
   renderClock();
 }
 setInterval(tick, 200);
@@ -249,9 +297,11 @@ function renderDraft(){
   document.querySelector(".tb-side.a").classList.toggle("on", st.cap === "A");
   document.querySelector(".tb-side.b").classList.toggle("on", st.cap === "B");
   $("btnConfirm").textContent = t(st.act === "ban" ? "confirmBan" : "confirmPick");
-  $("btnConfirm").disabled = !sel;
+  $("btnConfirm").disabled = !sel || !canAct();
   $("btnUndo").disabled = !D.actions.length;
-  $("btnPause").hidden = !D.timerOn;
+  const guest = net.role === "client";
+  $("btnUndo").hidden = guest; $("btnRestart").hidden = guest;
+  $("btnPause").hidden = !D.timerOn || guest;
   $("btnPause").textContent = t(paused ? "unpause" : "pause");
   renderCatFilter(); renderSide("A"); renderSide("B"); renderGrid(); renderDetail(); renderClock();
 }
@@ -279,17 +329,19 @@ function renderSide(cap){
   const got = picks.map(s => D.actions[s.i]).filter(Boolean).map(a => team(a.teamId));
   el.innerHTML = `<h3>${esc(t("titlePicks"))}</h3><div class="slots">${picks.map(s => slot(s, "pick")).join("")}</div>` +
     (bans.length ? `<h3>${esc(t("titleBans"))}</h3><div class="bans">${bans.map(s => slot(s, "ban")).join("")}</div>` : "") +
+    (D.ovrCap ? `<div class="avg">${esc(t("capLeft", { left: D.ovrCap - spent(cap), cap: D.ovrCap }))}</div>` : "") +
     (got.length ? `<div class="avg">${esc(t("avgOvr"))} <b>${Math.round(got.reduce((s, tm) => s + tm.ovr, 0) / got.length)}</b></div>` : "");
 }
 
 function renderGrid(){
   let list = teams.filter(tm => inPool(tm.id) && (view.conf === "all" || tm.conf === view.conf) && (view.cat === "all" || tm.cat === view.cat));
   list.sort(view.sort === "ovr" ? (a, b) => b.ovr - a.ovr || byName(a, b) : byName);
+  const ok = new Set(cur() ? allowedList().map(x => x.id) : []);
   $("grid").innerHTML = list.map(tm => {
-    const s = statusOf(tm.id);
-    const cls = s ? ` used ${s.act}-${s.cap}` : tm.id === sel ? " sel" : "";
+    const s = statusOf(tm.id), over = !s && !ok.has(tm.id);
+    const cls = s ? ` used ${s.act}-${s.cap}` : over ? " over" : tm.id === sel ? " sel" : "";
     const tag = s ? `<span class="tag">${s.act === "ban" ? "ban" : "pick"}</span>` : "";
-    return `<div class="tile${cls}" data-id="${tm.id}" tabindex="${s ? -1 : 0}" role="button" aria-label="${esc(tm.name)} OVR ${tm.ovr}${s ? " (" + esc(t("unavailable")) + ")" : ""}">${tag}${crest(tm)}<div class="nm">${esc(tm.name)}</div><div class="ov">${tm.ovr}<small>OVR</small></div></div>`;
+    return `<div class="tile${cls}" data-id="${tm.id}" tabindex="${s || over ? -1 : 0}" role="button" aria-label="${esc(tm.name)} OVR ${tm.ovr}${s ? " (" + esc(t("unavailable")) + ")" : over ? " (" + esc(t("overCap")) + ")" : ""}"${over ? ` title="${esc(t("overCap"))}"` : ""}>${tag}${crest(tm)}<div class="nm">${esc(tm.name)}</div><div class="ov">${tm.ovr}<small>OVR</small></div></div>`;
   }).join("");
 }
 
@@ -305,6 +357,9 @@ function renderDetail(){
 /* ---------- Summary ---------- */
 function renderSummary(){
   $("sumTitle").textContent = `${nameOf("A")} vs ${nameOf("B")}`;
+  const guest = net.role === "client";
+  ["btnRandomize", "btnClearGames", "btnNew", "btnBackSetup"].forEach(id => $(id).hidden = guest);
+  $("btnToTour").hidden = guest || !(D.tourMatch && tour);
   $("sumCols").innerHTML = ["A", "B"].map(cap => {
     const ts = D.actions.filter(a => a.cap === cap && a.act === "pick").map(a => team(a.teamId));
     const avg = ts.length ? Math.round(ts.reduce((s, tm) => s + tm.ovr, 0) / ts.length) : "–";
@@ -316,7 +371,7 @@ function renderSummary(){
   renderSeries();
 }
 function renderSeries(){
-  const g = D.games || [];
+  const g = D.games || [], ro = net.role === "client" ? " disabled" : "";
   $("seriesCard").hidden = !g.length;
   if (!g.length) return;
   const picks = cap => D.actions.filter(a => a.cap === cap && a.act === "pick").map(a => a.teamId);
@@ -328,9 +383,9 @@ function renderSeries(){
   };
   $("seriesTable").innerHTML = `<thead><tr><th>${esc(t("game"))}</th><th>${esc(nameOf("A"))}</th><th>${esc(nameOf("B"))}</th><th>${esc(t("winner"))}</th></tr></thead><tbody>` +
     g.map((x, i) => `<tr><td>${i + 1}</td>
-      <td><select data-g="${i}" data-k="a" aria-label="${esc(t("teamOf", { name: nameOf("A"), n: i + 1 }))}">${opts("A", i)}</select></td>
-      <td><select data-g="${i}" data-k="b" aria-label="${esc(t("teamOf", { name: nameOf("B"), n: i + 1 }))}">${opts("B", i)}</select></td>
-      <td><select data-g="${i}" data-k="w" aria-label="${esc(t("winnerOf", { n: i + 1 }))}"><option value="">—</option><option value="A"${x.w === "A" ? " selected" : ""}>${esc(nameOf("A"))}</option><option value="B"${x.w === "B" ? " selected" : ""}>${esc(nameOf("B"))}</option></select></td></tr>`).join("") + `</tbody>`;
+      <td><select${ro} data-g="${i}" data-k="a" aria-label="${esc(t("teamOf", { name: nameOf("A"), n: i + 1 }))}">${opts("A", i)}</select></td>
+      <td><select${ro} data-g="${i}" data-k="b" aria-label="${esc(t("teamOf", { name: nameOf("B"), n: i + 1 }))}">${opts("B", i)}</select></td>
+      <td><select${ro} data-g="${i}" data-k="w" aria-label="${esc(t("winnerOf", { n: i + 1 }))}"><option value="">—</option><option value="A"${x.w === "A" ? " selected" : ""}>${esc(nameOf("A"))}</option><option value="B"${x.w === "B" ? " selected" : ""}>${esc(nameOf("B"))}</option></select></td></tr>`).join("") + `</tbody>`;
   const wa = g.filter(x => x.w === "A").length, wb = g.filter(x => x.w === "B").length;
   const need = Math.floor(g.length / 2) + 1;
   $("seriesScore").textContent = `${nameOf("A")} ${wa} – ${wb} ${nameOf("B")}` +
@@ -351,7 +406,7 @@ function saveTeam(id){
 }
 
 /* ---------- General UI ---------- */
-function show(name){ ["setup", "draft", "summary"].forEach(s => $(s).hidden = s !== name); window.scrollTo(0, 0); }
+function show(name){ ["setup", "draft", "summary", "tour", "lobby"].forEach(s => $(s).hidden = s !== name); window.scrollTo(0, 0); }
 let askCb = null;
 function ask(text, cb){ $("confirmText").textContent = text; askCb = cb; $("confirmModal").hidden = false; $("confirmYes").focus(); }
 function toast(text){ $("turnText").textContent = text; setTimeout(() => D && cur() && renderDraft(), 1800); }
@@ -361,6 +416,10 @@ function onLang(){
   if (D && cur() && !$("draft").hidden) renderDraft();
   if (D && !cur() && !$("summary").hidden) renderSummary();
   if (!$("ratingsModal").hidden) renderRatings();
+  if (!$("statsModal").hidden) renderStats();
+  if (!$("tour").hidden) renderTour();
+  renderRoom(); setBadge();
+  if (net.role === "client" && !$("lobby").hidden) $("lobbyMsg").textContent = t(net.lost ? "lobbyLost" : "lobbyWait");
 }
 $("langSeg").addEventListener("click", e => { const b = e.target.closest("[data-lang]"); if (!b) return; setLang(b.dataset.lang); onLang(); });
 
@@ -388,6 +447,10 @@ document.querySelector(".seq-add").addEventListener("click", e => {
   cfg.seq.push(b.dataset.add); cfg.preset = "custom"; renderPresets(); renderSeq(); store.set(K.cfg, cfg);
 });
 $("btnClearSeq").addEventListener("click", () => { cfg.seq = []; cfg.preset = "custom"; renderPresets(); renderSeq(); store.set(K.cfg, cfg); });
+
+// Rules
+["noRepeat", "ovrCap"].forEach(id => $(id).addEventListener("change", () => { readCfg(); renderPool(); }));
+$("btnResetUsed").addEventListener("click", () => { cfg.used = []; store.set(K.cfg, cfg); renderPool(); });
 
 // Pool
 $("poolMax").addEventListener("change", () => {
@@ -424,16 +487,18 @@ $("btnResume").addEventListener("click", () => {
 function select(id){
   sel = id; hover = null;
   document.querySelectorAll("#grid .tile").forEach(el => el.classList.toggle("sel", el.dataset.id === id));
-  $("btnConfirm").disabled = !sel;
+  $("btnConfirm").disabled = !sel || !canAct();
   renderDetail();
+  if (net.role === "client") net.conn.send({ t: "sel", id }); else sync();
 }
+const blocked = tile => tile.classList.contains("used") || tile.classList.contains("over") || !canAct();
 $("grid").addEventListener("click", e => {
-  const tile = e.target.closest(".tile"); if (!tile || tile.classList.contains("used")) return;
+  const tile = e.target.closest(".tile"); if (!tile || blocked(tile)) return;
   if (sel === tile.dataset.id) return;
   select(tile.dataset.id); beep(520, .05);
 });
 $("grid").addEventListener("dblclick", e => {
-  const tile = e.target.closest(".tile"); if (!tile || tile.classList.contains("used")) return;
+  const tile = e.target.closest(".tile"); if (!tile || blocked(tile)) return;
   commit(tile.dataset.id);
 });
 $("grid").addEventListener("mouseover", e => {
@@ -442,7 +507,7 @@ $("grid").addEventListener("mouseover", e => {
 });
 $("grid").addEventListener("mouseleave", () => { hover = null; renderDetail(); });
 $("grid").addEventListener("keydown", e => {
-  const tile = e.target.closest(".tile"); if (!tile || tile.classList.contains("used")) return;
+  const tile = e.target.closest(".tile"); if (!tile || blocked(tile)) return;
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
     if (sel === tile.dataset.id) commit(sel); else select(tile.dataset.id);
@@ -450,8 +515,8 @@ $("grid").addEventListener("keydown", e => {
 });
 $("btnConfirm").addEventListener("click", () => sel && commit(sel));
 $("btnUndo").addEventListener("click", undo);
-$("btnPause").addEventListener("click", () => { paused = !paused; last = performance.now(); renderDraft(); });
-$("btnRestart").addEventListener("click", () => ask(t("askRestart"), () => { store.del(K.draft); D = null; show("setup"); $("btnResume").hidden = true; }));
+$("btnPause").addEventListener("click", () => { paused = !paused; last = performance.now(); renderDraft(); sync(); });
+$("btnRestart").addEventListener("click", () => ask(t("askRestart"), () => { store.del(K.draft); D = null; show("setup"); $("btnResume").hidden = true; sync(); }));
 $("confSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.conf = b.dataset.conf; [...$("confSeg").children].forEach(x => x.classList.toggle("on", x === b)); renderGrid(); });
 $("catFilter").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.cat = b.dataset.cat; renderCatFilter(); renderGrid(); });
 $("sortSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.sort = b.dataset.sort; [...$("sortSeg").children].forEach(x => x.classList.toggle("on", x === b)); renderGrid(); });
@@ -459,7 +524,7 @@ $("sortSeg").addEventListener("click", e => { const b = e.target.closest("button
 // Summary
 $("seriesTable").addEventListener("change", e => {
   const s = e.target.closest("select"); if (!s) return;
-  D.games[+s.dataset.g][s.dataset.k] = s.value; save(); renderSeries();
+  D.games[+s.dataset.g][s.dataset.k] = s.value; save(); afterSeries(); renderSeries();
 });
 $("btnRandomize").addEventListener("click", () => {
   if (!D || !D.games || !D.games.length) return;
@@ -467,9 +532,9 @@ $("btnRandomize").addEventListener("click", () => {
   const pick = cap => shuffle(D.actions.filter(a => a.cap === cap && a.act === "pick").map(a => a.teamId)).slice(0, n);
   const a = pick("A"), b = pick("B");
   D.games = D.games.map((g, i) => ({ a: a[i], b: b[i], w: "" }));
-  save(); renderSeries(); beep(700, .1);
+  save(); afterSeries(); renderSeries(); beep(700, .1);
 });
-$("btnClearGames").addEventListener("click", () => { if (!D || !D.games) return; D.games = D.games.map(() => ({ a: "", b: "", w: "" })); save(); renderSeries(); });
+$("btnClearGames").addEventListener("click", () => { if (!D || !D.games) return; D.games = D.games.map(() => ({ a: "", b: "", w: "" })); save(); afterSeries(); renderSeries(); });
 $("btnNew").addEventListener("click", newDraft);
 $("btnBackSetup").addEventListener("click", () => { show("setup"); $("btnResume").hidden = !D; });
 
@@ -529,7 +594,7 @@ $("btnSound").addEventListener("click", () => { soundOn = !soundOn; store.set(K.
 $("confirmNo").addEventListener("click", () => { $("confirmModal").hidden = true; askCb = null; });
 $("confirmYes").addEventListener("click", () => { $("confirmModal").hidden = true; const cb = askCb; askCb = null; cb && cb(); });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { $("confirmModal").hidden = true; if (!$("ratingsModal").hidden) $("btnCloseRatings").click(); }
+  if (e.key === "Escape") { $("confirmModal").hidden = true; $("statsModal").hidden = true; if (!$("ratingsModal").hidden) $("btnCloseRatings").click(); }
   if (e.key === "Enter" && !$("draft").hidden && sel && !e.target.closest(".tile,input,select,textarea,button")) commit(sel);
 });
 
@@ -587,7 +652,234 @@ $("ratingsModal").addEventListener("drop", e => { e.preventDefault(); if (e.data
 $("btnRatings").addEventListener("click", () => { $("logoMsg").textContent = logoCount(); });
 initLogos();
 
+/* ---------- History and stats ---------- */
+const okEntry = h => h && typeof h.nameA === "string" && typeof h.nameB === "string" && Array.isArray(h.games) && h.picks && h.bans &&
+  ["A", "B"].every(c => Array.isArray(h.picks[c]) && Array.isArray(h.bans[c]) && h.picks[c].concat(h.bans[c]).every(id => team(id)));
+let history = (Array.isArray(store.get(K.history, [])) ? store.get(K.history, []) : []).filter(okEntry);
+function seriesWinner(d){
+  const g = d.games || [], wa = g.filter(x => x.w === "A").length, wb = g.filter(x => x.w === "B").length, need = Math.floor(g.length / 2) + 1;
+  return g.length && wa >= need ? "A" : g.length && wb >= need ? "B" : "";
+}
+function recordHistory(){
+  if (!D.id || !D.games) return;
+  const ids = (cap, act) => D.actions.filter(a => a.cap === cap && a.act === act).map(a => a.teamId);
+  const entry = {
+    id: D.id, date: D.id, nameA: nameOf("A"), nameB: nameOf("B"),
+    picks: { A: ids("A", "pick"), B: ids("B", "pick") }, bans: { A: ids("A", "ban"), B: ids("B", "ban") },
+    games: D.games.map(g => ({ a: g.a, b: g.b, w: g.w })), winner: seriesWinner(D)
+  };
+  const i = history.findIndex(h => h.id === D.id);
+  if (i >= 0) history[i] = entry; else history.push(entry);
+  history = history.slice(-500);
+  store.set(K.history, history);
+}
+function afterSeries(){ recordHistory(); tourSync(); }
+function renderStats(){
+  const body = $("statsBody");
+  $("btnClearHistory").hidden = !history.length;
+  if (!history.length) { body.innerHTML = `<p class="hint">${esc(t("statsEmpty"))}</p>`; return; }
+  const caps = {}, tms = {};
+  const cp = n => caps[n] || (caps[n] = { n, s: 0, w: 0, gw: 0, gp: 0 });
+  const tm = id => tms[id] || (tms[id] = { id, p: 0, b: 0, gp: 0, gw: 0 });
+  for (const h of history) {
+    const a = cp(h.nameA), b = cp(h.nameB);
+    a.s++; b.s++;
+    if (h.winner === "A") a.w++; else if (h.winner === "B") b.w++;
+    for (const c of ["A", "B"]) { h.picks[c].forEach(id => tm(id).p++); h.bans[c].forEach(id => tm(id).b++); }
+    for (const g of h.games) {
+      if (!g.w) continue;
+      a.gp++; b.gp++; (g.w === "A" ? a : b).gw++;
+      const [win, lose] = g.w === "A" ? [g.a, g.b] : [g.b, g.a];
+      if (win) { tm(win).gp++; tm(win).gw++; }
+      if (lose) tm(lose).gp++;
+    }
+  }
+  const table = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(x => `<th>${esc(t(x))}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const pct = (w, p) => p ? Math.round(w / p * 100) + "%" : "–";
+  const capRows = Object.values(caps).sort((x, y) => y.w - x.w || y.s - x.s).map(c => [c.n, c.s, c.w, `${c.gw} / ${c.gp}`]);
+  const teamRows = Object.values(tms).sort((x, y) => y.p - x.p || y.b - x.b || x.id.localeCompare(y.id)).slice(0, 15)
+    .map(x => [team(x.id).name, x.p, x.b, pct(x.gw, x.gp)]);
+  const recent = history.slice(-10).reverse().map(h => {
+    const wa = h.games.filter(g => g.w === "A").length, wb = h.games.filter(g => g.w === "B").length;
+    return [new Date(h.date).toLocaleDateString(), `${h.nameA} ${wa} – ${wb} ${h.nameB}`, h.winner ? (h.winner === "A" ? h.nameA : h.nameB) : t("stNoWinner")];
+  });
+  body.innerHTML = `<h3>${esc(t("stCaptains"))}</h3>${table(["stName", "stSeries", "stSWins", "stGames"], capRows)}
+    <h3>${esc(t("stTeams"))}</h3>${table(["stTeam", "stPicks", "stBans", "stWinPct"], teamRows)}
+    <h3>${esc(t("stRecent"))}</h3>${table(["stDate", "stMatch", "stWinner"], recent)}`;
+}
+$("btnStats").addEventListener("click", () => { renderStats(); $("statsModal").hidden = false; });
+$("btnCloseStats").addEventListener("click", () => { $("statsModal").hidden = true; });
+$("btnClearHistory").addEventListener("click", () => ask(t("askClearHistory"), () => { history = []; store.del(K.history); renderStats(); }));
+
+/* ---------- Tournament (single elimination) ---------- */
+let tour = store.get(K.tour, null);
+if (!tour || !Array.isArray(tour.rounds) || !tour.rounds.length) tour = null;
+function propagate(){
+  const R = tour.rounds;
+  R.forEach((round, r) => round.forEach((m, i) => {
+    if (r > 0) { m.a = R[r - 1][2 * i].w || null; m.b = R[r - 1][2 * i + 1].w || null; }
+    if (m.w && m.w !== m.a && m.w !== m.b) m.w = "";
+    if (r === 0 && !m.w && (m.a === null) !== (m.b === null)) m.w = m.a || m.b;
+  }));
+}
+function buildTour(names, doShuffle){
+  const list = doShuffle ? shuffle(names) : names.slice();
+  let size = 2; while (size < list.length) size *= 2;
+  const seeds = list.concat(Array(size - list.length).fill(null));
+  const r0 = []; for (let i = 0; i < size / 2; i++) r0.push({ a: seeds[i], b: seeds[size - 1 - i], w: "" });
+  const rounds = [r0];
+  for (let n = size / 4; n >= 1; n /= 2) rounds.push(Array.from({ length: n }, () => ({ a: null, b: null, w: "" })));
+  tour = { players: list, rounds };
+  propagate(); store.set(K.tour, tour);
+}
+function setTourWinner(r, i, name){
+  tour.rounds[r][i].w = name; propagate(); store.set(K.tour, tour); renderTour();
+}
+function tourSync(){
+  if (!D.tourMatch || !tour) return;
+  const { r, i } = D.tourMatch, m = tour.rounds[r][i], w = seriesWinner(D);
+  const name = w === "A" ? D.nameA : D.nameB;
+  if (w && (name === m.a || name === m.b) && m.w !== name) setTourWinner(r, i, name);
+}
+function matchHTML(m, r, i){
+  const row = (name, side) => `<div class="mrow${m.w && m.w === name ? " win" : ""}${name ? "" : " tbd"}">${esc(name || t(r === 0 ? "tourBye" : "tourTBD"))}</div>`;
+  const win = (name, side) => `<button class="ghost small" data-win="${r},${i},${side}" aria-label="${esc(t("tourWinner", { name }))}">✓ ${esc(name)}</button>`;
+  const acts = m.a && m.b ? `<div class="macts">${m.w ? "" : `<button class="primary small" data-play="${r},${i}">${esc(t("tourPlay"))}</button>`}${win(m.a, "a")}${win(m.b, "b")}</div>` : "";
+  return `<div class="match">${row(m.a)}${row(m.b)}${acts}</div>`;
+}
+function renderTour(){
+  $("tourForm").hidden = !!tour; $("tourView").hidden = !tour;
+  if (!tour) return;
+  const L = tour.rounds.length, champ = tour.rounds[L - 1][0].w;
+  $("tourChamp").hidden = !champ;
+  if (champ) $("tourChamp").textContent = t("tourChampion", { name: champ });
+  $("bracket").innerHTML = tour.rounds.map((round, r) => {
+    const title = r === L - 1 ? t("round_final") : r === L - 2 ? t("round_semi") : r === L - 3 ? t("round_quarter") : t("round_n", { n: 2 ** (L - r) });
+    return `<div class="round"><h3>${esc(title)}</h3>${round.map((m, i) => matchHTML(m, r, i)).join("")}</div>`;
+  }).join("");
+}
+function startTourMatch(r, i){
+  const go = () => { const m = tour.rounds[r][i]; $("nameA").value = m.a; $("nameB").value = m.b; syncFirstLabels(); pendingMatch = { r, i }; newDraft(); };
+  if (D && cur()) ask(t("askReplace"), go); else go();
+}
+$("btnTour").addEventListener("click", () => { renderTour(); show("tour"); });
+$("btnTourBack").addEventListener("click", () => show("setup"));
+$("btnToTour").addEventListener("click", () => { renderTour(); show("tour"); });
+$("btnTourCreate").addEventListener("click", () => {
+  const names = $("tourNames").value.split("\n").map(x => x.trim().slice(0, 20)).filter(Boolean);
+  const msg = names.length < 2 ? "tourMin" : names.length > 16 ? "tourMax" : new Set(names.map(x => x.toLowerCase())).size < names.length ? "tourDup" : "";
+  $("tourMsg").textContent = msg && t(msg);
+  if (msg) return;
+  buildTour(names, $("tourShuffle").checked); renderTour();
+});
+$("bracket").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.play) { const [r, i] = b.dataset.play.split(",").map(Number); startTourMatch(r, i); }
+  else if (b.dataset.win) { const [r, i, side] = b.dataset.win.split(","); const m = tour.rounds[+r][+i]; setTourWinner(+r, +i, side === "a" ? m.a : m.b); }
+});
+$("btnTourReset").addEventListener("click", () => ask(t("askTourReset"), () => { tour = null; store.del(K.tour); renderTour(); }));
+
+/* ---------- Online room (the host page runs the draft; guests mirror it) ---------- */
+const sync = () => { if (net.role === "host") for (const c of net.conns) c.send(snapshot()); };
+const snapshot = () => ({ t: "state", D, sel, paused, turnLeft, ov: overrides });
+let peerLoading = null;
+const loadPeer = () => window.Peer ? Promise.resolve() : peerLoading || (peerLoading = new Promise((res, rej) => {
+  const sc = document.createElement("script"); sc.src = "vendor/peerjs.min.js"; sc.dataset.peer = "1";
+  const fail = () => { peerLoading = null; rej(new Error("peer")); };
+  sc.onload = () => window.Peer ? res() : fail(); sc.onerror = fail;
+  document.head.appendChild(sc);
+}));
+function setBadge(){
+  const txt = net.role === "host" ? t("badgeHost") : net.role === "client" ? t(net.lost ? "badgeLost" : "badge_" + net.as) : "";
+  $("roleBadge").hidden = !txt; $("roleBadge").textContent = txt;
+}
+function renderRoom(){
+  const on = net.role === "host";
+  $("roomOff").hidden = on; $("roomOn").hidden = !on;
+  if (!on) { $("roomLinks").innerHTML = ""; return; }
+  const base = location.href.split(/[?#]/)[0];
+  $("roomLinks").innerHTML = [["A", "roomCapA"], ["B", "roomCapB"], ["S", "roomSpec"]].map(([r, k]) => {
+    const url = `${base}?room=${encodeURIComponent(net.room)}&as=${r}`, n = net.conns.filter(c => c.role === r).length;
+    return `<div class="room-row"><b>${esc(t(k))}</b><input readonly value="${esc(url)}" aria-label="${esc(t(k))}"><button class="ghost small" data-copy>${esc(t("copy"))}</button><em>${esc(n ? t("roomConnected", { n }) : t("roomWaiting"))}</em></div>`;
+  }).join("");
+}
+function closeRoom(){
+  if (net.peer) net.peer.destroy();
+  net.role = "off"; net.peer = null; net.conns = []; renderRoom(); setBadge();
+}
+function hostMsg(c, m){
+  if (!m || typeof m !== "object") return;
+  if (m.t === "hello") {
+    if (c.role) return;
+    const as = ["A", "B"].includes(m.as) ? m.as : "S";
+    if (as !== "S" && net.conns.some(x => x.role === as)) { c.send({ t: "deny" }); return; }
+    c.role = as; net.conns.push(c); c.send(snapshot()); renderRoom();
+    return;
+  }
+  const st = cur();
+  if (!c.role || !st || c.role !== st.cap || typeof m.id !== "string") return;
+  if (m.t === "sel" && canPick(m.id)) { select(m.id); renderGrid(); renderDraft(); }
+  else if (m.t === "commit") commit(m.id);
+}
+$("btnCreateRoom").addEventListener("click", async () => {
+  if (net.role !== "off") return;
+  $("roomMsg").textContent = t("roomOpening");
+  try { await loadPeer(); } catch { $("roomMsg").textContent = t("roomNoLib"); return; }
+  const id = "cd2k-" + (Math.random() * 36 ** 6 | 0).toString(36).padStart(6, "0");
+  net.role = "host"; net.room = id; net.conns = [];
+  net.peer = new window.Peer(id);
+  net.peer.on("open", () => { $("roomMsg").textContent = t("roomReady"); renderRoom(); setBadge(); });
+  net.peer.on("connection", c => {
+    c.on("data", m => hostMsg(c, m));
+    c.on("close", () => { net.conns = net.conns.filter(x => x !== c); renderRoom(); });
+  });
+  net.peer.on("error", e => { closeRoom(); $("roomMsg").textContent = t("roomError", { e: e.type || "error" }); });
+});
+$("btnCloseRoom").addEventListener("click", () => { closeRoom(); $("roomMsg").textContent = ""; });
+$("roomLinks").addEventListener("click", async e => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  const input = b.previousElementSibling;
+  try { await navigator.clipboard.writeText(input.value); $("roomMsg").textContent = t("copied"); }
+  catch { input.select(); $("roomMsg").textContent = t("selected"); }
+});
+
+function applyState(m){
+  const prev = D;
+  overrides = m.ov && typeof m.ov === "object" ? m.ov : {}; buildTeams();
+  D = m.D && Array.isArray(m.D.steps) && Array.isArray(m.D.actions) ? m.D : null;
+  sel = m.sel || null; paused = !!m.paused; turnLeft = Number(m.turnLeft) || 0; last = performance.now(); hover = null;
+  if (!D) { show("lobby"); $("lobbyMsg").textContent = t("lobbyWait"); net.key = ""; return; }
+  const key = D.id + ":" + D.actions.length + ":" + JSON.stringify(D.games);
+  const soft = prev && key === net.key && !$("draft").hidden && cur();
+  net.key = key;
+  if (soft) {
+    document.querySelectorAll("#grid .tile").forEach(el => el.classList.toggle("sel", el.dataset.id === sel && !el.classList.contains("used")));
+    $("btnConfirm").disabled = !sel || !canAct(); renderDetail(); renderClock();
+  } else if (cur()) { if ($("draft").hidden) show("draft"); renderDraft(); }
+  else { if ($("summary").hidden) show("summary"); renderSummary(); }
+}
+async function startClient(){
+  ["btnRatings", "btnStats", "btnTour"].forEach(id => $(id).hidden = true);
+  show("lobby"); setBadge();
+  $("lobbyMsg").textContent = t("lobbyConnecting");
+  try { await loadPeer(); } catch { $("lobbyMsg").textContent = t("roomNoLib"); return; }
+  net.peer = new window.Peer();
+  net.peer.on("error", e => { $("lobbyMsg").textContent = t("roomError", { e: e.type || "error" }); });
+  net.peer.on("open", () => {
+    const conn = net.conn = net.peer.connect(net.room, { reliable: true, serialization: "json" });
+    conn.on("open", () => conn.send({ t: "hello", as: net.as }));
+    conn.on("data", m => {
+      if (m && m.t === "deny") { show("lobby"); $("lobbyMsg").textContent = t("lobbyTaken"); }
+      else if (m && m.t === "state") applyState(m);
+    });
+    conn.on("close", () => { net.lost = true; setBadge(); if (!$("lobby").hidden) $("lobbyMsg").textContent = t("lobbyLost"); });
+  });
+}
+
 // Saved draft
-const saved = store.get(K.draft, null);
+const saved = net.role === "client" ? null : store.get(K.draft, null);
 if (saved && Array.isArray(saved.steps) && Array.isArray(saved.actions)) { D = saved; $("btnResume").hidden = false; }
+renderRoom(); setBadge();
+if (net.role === "client") startClient();
+
 }

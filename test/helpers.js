@@ -18,10 +18,15 @@ process.on("exit", () => {
 });
 
 // Serves the project files from disk (instrumenting the app scripts); everything else is an empty response.
+let vendorMode = "fake";           // how vendor/peerjs.min.js behaves: fake (exposes the test Peer), empty (loads but no Peer), missing (404)
 const interceptor = requestInterceptor(request => {
   const u = new URL(request.url);
   if (u.origin !== "http://localhost") return new Response("", { status: 204 });
   const name = decodeURIComponent(u.pathname).replace(/^\//, "");
+  if (name === "vendor/peerjs.min.js") {
+    if (vendorMode === "missing") return new Response("", { status: 404 });
+    return new Response(vendorMode === "fake" ? "window.Peer = window.__FakePeer;" : "", { headers: { "Content-Type": "application/javascript" } });
+  }
   const file = path.join(ROOT, name);
   if (name === "styles.css") return new Response("", { headers: { "Content-Type": "text/css" } });
   let src = fs.readFileSync(file, "utf8");
@@ -43,7 +48,40 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
  *   audio        false to leave AudioContext undefined
  *   random       array of values returned (cyclically) by Math.random
  */
+// In-memory stand-in for PeerJS: peers find each other by id and messages are JSON-cloned like on a real network.
+function createBus() {
+  const peers = new Map(), conns = [];
+  const later = fn => setImmediate(fn);
+  class Emitter { constructor() { this.h = {}; } on(e, f) { (this.h[e] = this.h[e] || []).push(f); return this; } emit(e, ...a) { (this.h[e] || []).forEach(f => f(...a)); } }
+  class Conn extends Emitter {
+    constructor(owner) { super(); this.owner = owner; this.other = null; this.sent = []; }
+    send(m) { const c = JSON.parse(JSON.stringify(m)); this.sent.push(c); later(() => this.other && this.other.emit("data", c)); }
+  }
+  class Peer extends Emitter {
+    constructor(id) {
+      super();
+      this.id = id || "guest" + (peers.size + 1);
+      peers.set(this.id, this);
+      later(() => bus.fail ? this.emit("error", bus.fail === "notype" ? {} : { type: bus.fail }) : this.emit("open", this.id));
+    }
+    connect(id) {
+      const c = new Conn(this);
+      later(() => {
+        const host = peers.get(id);
+        if (!host) { this.emit("error", { type: "peer-unavailable" }); return; }
+        const hc = new Conn(host); c.other = hc; hc.other = c; conns.push(c, hc);
+        host.emit("connection", hc); c.emit("open"); hc.emit("open");
+      });
+      return c;
+    }
+    destroy() { peers.delete(this.id); this.destroyed = true; }
+  }
+  const bus = { Peer, peers, conns, fail: null, dropAll() { conns.forEach(c => c.emit("close")); } };
+  return bus;
+}
+
 async function boot(t, opts = {}) {
+  vendorMode = opts.vendor || "fake";
   const clock = { t: 1000 };
   const timers = [];
   const beeps = [];
@@ -52,7 +90,7 @@ async function boot(t, opts = {}) {
   virtualConsole.on("jsdomError", e => { if (!/Could not load link/.test(e.message)) errors.push(e); });
   const app = { clock, timers, beeps, errors };
   const dom = new JSDOM(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), {
-    url: "http://localhost/",
+    url: "http://localhost/" + (opts.search || ""),
     runScripts: "dangerously",
     resources: { interceptors: [interceptor] },
     pretendToBeVisual: true,
@@ -78,6 +116,7 @@ async function boot(t, opts = {}) {
       }
       if (opts.idb !== false) win.indexedDB = opts.idb || new IDBFactory();
       if (opts.fetch) win.fetch = opts.fetch;
+      if (opts.peer) { win.__FakePeer = opts.peer.Peer; if (opts.preloadPeer) win.Peer = opts.peer.Peer; }
       if (opts.clipboard) Object.defineProperty(win.navigator, "clipboard", { value: opts.clipboard, configurable: true });
       const present = new Set(opts.logoFiles || []);
       win.Image = class {
@@ -120,4 +159,4 @@ async function boot(t, opts = {}) {
   return app;
 }
 
-module.exports = { boot, sleep, ROOT };
+module.exports = { boot, sleep, ROOT, createBus };

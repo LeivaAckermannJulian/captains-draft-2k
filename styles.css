@@ -211,3 +211,26 @@ td select{min-width:150px}
   .rrow{grid-template-columns:minmax(0,1fr) 64px 72px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* rules, online room, stats, tournament */
+.pchip.used{border-style:dashed;opacity:.25}
+.tile.over{cursor:not-allowed;opacity:.3}
+.tile.over:hover{transform:none}
+.badge{background:var(--panel2);border:1px solid var(--gold);color:var(--gold);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700}
+.room-row{display:grid;grid-template-columns:110px minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-bottom:8px;font-size:14px}
+.room-row input{margin:0;font-size:13px}
+.room-row em{color:var(--mute);font-style:normal;min-width:90px}
+#statsBody h3,.round h3{font-family:var(--head);font-size:18px;margin:16px 0 6px}
+.tour-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.champ{font-family:var(--head);font-size:28px;color:var(--gold);text-align:center;padding:14px;border:2px solid var(--gold);border-radius:14px;margin-bottom:16px}
+.bracket{display:flex;gap:20px;overflow-x:auto;padding-bottom:12px}
+.round{display:flex;flex-direction:column;justify-content:space-around;gap:14px;min-width:210px;flex:1}
+.round h3{text-align:center;color:var(--mute);margin:0}
+.match{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
+.mrow{padding:8px 10px;border-radius:8px;font-weight:600}
+.mrow+.mrow{margin-top:4px}
+.mrow.tbd{color:var(--mute);font-weight:400;font-style:italic}
+.mrow.win{background:var(--a-d);color:var(--ink);outline:1px solid var(--a)}
+.macts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.macts .small{min-height:32px;font-size:13px}
+@media (max-width:700px){.room-row{grid-template-columns:1fr auto}.room-row b,.room-row em{grid-column:1/-1}}

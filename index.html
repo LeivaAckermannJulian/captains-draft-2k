@@ -18,6 +18,9 @@
       <button data-lang="en" class="on">EN</button>
       <button data-lang="es">ES</button>
     </div>
+    <span id="roleBadge" class="badge" hidden></span>
+    <button id="btnTour" class="ghost" data-i18n="tour">Tournament</button>
+    <button id="btnStats" class="ghost" data-i18n="stats">Stats</button>
     <button id="btnRatings" class="ghost" data-i18n="editRatings">Edit ratings</button>
     <button id="btnSound" class="ghost" aria-pressed="true">Sound: on</button>
   </nav>
@@ -49,6 +52,26 @@
         <label><span data-i18n="reserveSecs">Reserve per captain (s)</span><input type="number" id="reserveSec" min="0" max="900" value="0"></label>
       </div>
       <p class="hint" data-i18n="clockHint"></p>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="rulesTitle">Rules</h2>
+      <label><input type="checkbox" id="noRepeat"> <span data-i18n="noRepeat">Each team can be picked only once across series</span></label>
+      <p class="hint"><span id="usedInfo"></span> <button id="btnResetUsed" class="ghost small" hidden data-i18n="resetUsed">Reset used teams</button></p>
+      <label><span data-i18n="ovrCap">Max total OVR of a captain's picks (0 = off)</span><input type="number" id="ovrCap" min="0" max="2000" value="0"></label>
+      <p class="hint" data-i18n="ovrCapHint"></p>
+    </section>
+
+    <section class="card" id="roomCard">
+      <h2 data-i18n="room">Online room</h2>
+      <p class="hint" data-i18n="roomHint"></p>
+      <div id="roomOff"><button id="btnCreateRoom" class="ghost" data-i18n="roomCreate">Create room</button></div>
+      <div id="roomOn" hidden>
+        <div id="roomLinks"></div>
+        <button id="btnCloseRoom" class="ghost small" data-i18n="roomClose">Close room</button>
+      </div>
+      <p class="hint" id="roomMsg"></p>
+      <p class="hint" data-i18n="roomPrivacy"></p>
     </section>
 
     <section class="card wide">
@@ -153,10 +176,45 @@
     <div id="sumBans" class="ban-list"></div>
   </section>
   <div class="start-row">
+    <button id="btnToTour" class="ghost" hidden data-i18n="backBracket">Back to bracket</button>
     <button id="btnBackSetup" class="ghost" data-i18n="changeSetup">Change setup</button>
     <button id="btnNew" class="primary" data-i18n="newDraft">New draft</button>
   </div>
 </main>
+
+<!-- SCREEN 4: TOURNAMENT -->
+<main id="tour" class="screen" hidden>
+  <div class="tour-head"><h2 data-i18n="tourTitle">Tournament</h2><button id="btnTourBack" class="ghost" data-i18n="tourBack">Back to setup</button></div>
+  <section class="card" id="tourForm">
+    <p class="hint" data-i18n="tourIntro"></p>
+    <label><span data-i18n="tourNames">Captains</span><textarea id="tourNames" rows="8" spellcheck="false" data-i18n-ph="tourPh"></textarea></label>
+    <label><input type="checkbox" id="tourShuffle" checked> <span data-i18n="tourShuffle">Shuffle seeding</span></label>
+    <button id="btnTourCreate" class="primary" data-i18n="tourCreate">Create bracket</button>
+    <p class="hint warn" id="tourMsg"></p>
+  </section>
+  <section id="tourView" hidden>
+    <div id="tourChamp" class="champ" hidden></div>
+    <div class="bracket" id="bracket"></div>
+    <div class="start-row"><button id="btnTourReset" class="ghost" data-i18n="tourReset">Reset tournament</button></div>
+  </section>
+</main>
+
+<!-- SCREEN 5: ONLINE LOBBY (guests) -->
+<main id="lobby" class="screen" hidden>
+  <section class="card"><h2 data-i18n="lobbyTitle">Online draft</h2><p class="hint" id="lobbyMsg"></p></section>
+</main>
+
+<!-- MODAL: STATS -->
+<div class="modal" id="statsModal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 data-i18n="statsTitle">History and stats</h2>
+      <button id="btnCloseStats" class="ghost" data-i18n="close">Close</button>
+    </div>
+    <div id="statsBody"></div>
+    <div class="io-btns"><button id="btnClearHistory" class="ghost small" data-i18n="clearHistory">Clear history</button></div>
+  </div>
+</div>
 
 <!-- MODAL: RATINGS -->
 <div class="modal" id="ratingsModal" hidden>
