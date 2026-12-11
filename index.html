@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captains Draft 2K</title>
+<meta name="claude:search" content="Captains Mode style draft tool for choosing NBA 2K teams between two captains on one screen. They alternate banning and picking from a configurable pool of current, classic and all-time teams, with a turn clock, generated team crests, team and starter OVR ratings, and an English or Spanish interface. Dark esports draft look.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>Captains Draft <span>2K</span></h1>
+  <nav>
+    <div class="seg" id="langSeg" role="group" aria-label="Language">
+      <button data-lang="en" class="on">EN</button>
+      <button data-lang="es">ES</button>
+    </div>
+    <button id="btnRatings" class="ghost" data-i18n="editRatings">Edit ratings</button>
+    <button id="btnSound" class="ghost" aria-pressed="true">Sound: on</button>
+  </nav>
+</header>
+
+<!-- SCREEN 1: SETUP -->
+<main id="setup" class="screen">
+  <div class="setup-grid">
+    <section class="card">
+      <h2 data-i18n="captains">Captains</h2>
+      <div class="caps">
+        <label class="cap a"><span data-i18n="capA">Captain A</span><input id="nameA" maxlength="20" data-i18n-ph="capA"></label>
+        <label class="cap b"><span data-i18n="capB">Captain B</span><input id="nameB" maxlength="20" data-i18n-ph="capB"></label>
+      </div>
+      <label><span data-i18n="starts">Starts first</span>
+        <select id="first">
+          <option value="A">A</option>
+          <option value="B">B</option>
+          <option value="coin" data-i18n="coin">Coin flip</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="clock">Clock</h2>
+      <label><input type="checkbox" id="timerOn" checked> <span data-i18n="useClock">Use clock</span></label>
+      <div class="row2">
+        <label><span data-i18n="turnSecs">Seconds per turn</span><input type="number" id="turnSec" min="5" max="600" value="30"></label>
+        <label><span data-i18n="reserveSecs">Reserve per captain (s)</span><input type="number" id="reserveSec" min="0" max="900" value="0"></label>
+      </div>
+      <p class="hint" data-i18n="clockHint"></p>
+    </section>
+
+    <section class="card wide">
+      <h2 data-i18n="poolTitle">Team pool</h2>
+      <div class="cat-row"><span data-i18n="catsLabel">Teams to include</span><div class="seg" id="catSeg" role="group"></div></div>
+      <div class="pool-ctl">
+        <label><span data-i18n="poolMax">Max teams in the pool</span><input type="number" id="poolMax" min="1" max="30" value="30"></label>
+        <button id="poolRandom" class="ghost small" data-i18n="poolRandom">Random draw</button>
+        <button id="poolTop" class="ghost small" data-i18n="poolTop">Top OVR</button>
+        <button id="poolEast" class="ghost small" data-i18n="poolEast">East</button>
+        <button id="poolWest" class="ghost small" data-i18n="poolWest">West</button>
+        <button id="poolClear" class="ghost small" data-i18n="clear">Clear</button>
+        <span class="count" id="poolCount"></span>
+      </div>
+      <div class="pool-chips" id="poolChips"></div>
+      <p class="hint" id="poolMsg"></p>
+    </section>
+
+    <section class="card wide">
+      <h2 data-i18n="seqTitle">Ban and pick sequence</h2>
+      <div class="presets" id="presets"></div>
+      <div class="gen">
+        <label><span data-i18n="bansPer">Bans per captain</span><input type="number" id="genBans" min="0" max="10" value="2"></label>
+        <label><span data-i18n="picksPer">Picks per captain</span><input type="number" id="genPicks" min="1" max="10" value="1"></label>
+        <button id="btnGen" class="ghost" data-i18n="generate">Generate</button>
+      </div>
+      <div class="seq" id="seqView"></div>
+      <div class="seq-add">
+        <span data-i18n="addStep">Add step:</span>
+        <button data-add="F-ban" class="chip-btn" data-i18n="step1ban">1st ban</button>
+        <button data-add="S-ban" class="chip-btn" data-i18n="step2ban">2nd ban</button>
+        <button data-add="F-pick" class="chip-btn" data-i18n="step1pick">1st pick</button>
+        <button data-add="S-pick" class="chip-btn" data-i18n="step2pick">2nd pick</button>
+        <button id="btnClearSeq" class="ghost small" data-i18n="clear">Clear</button>
+      </div>
+      <p class="hint"><span data-i18n="seqHint"></span> <span id="seqInfo"></span></p>
+    </section>
+  </div>
+  <div class="start-row">
+    <button id="btnResume" class="ghost" hidden data-i18n="resume">Resume saved draft</button>
+    <button id="btnStart" class="primary" data-i18n="start">Start draft</button>
+  </div>
+</main>
+
+<!-- SCREEN 2: DRAFT -->
+<main id="draft" class="screen" hidden>
+  <div class="turnbar" id="turnbar">
+    <div class="tb-side a"><b id="tbNameA">A</b><span><em data-i18n="reserve">Reserve</em> <i id="resA">0:00</i></span></div>
+    <div class="tb-mid">
+      <div id="turnText">—</div>
+      <div class="clock" id="clock">0:30</div>
+      <div class="prog"><div id="progBar"></div></div>
+    </div>
+    <div class="tb-side b"><b id="tbNameB">B</b><span><em data-i18n="reserve">Reserve</em> <i id="resB">0:00</i></span></div>
+  </div>
+
+  <div class="board">
+    <aside class="side a" id="sideA"></aside>
+
+    <section class="pool">
+      <div class="filters">
+        <div class="seg" id="confSeg">
+          <button data-conf="all" class="on" data-i18n="all">All</button>
+          <button data-conf="E" data-i18n="east">East</button>
+          <button data-conf="W" data-i18n="west">West</button>
+        </div>
+        <div class="seg" id="catFilter" role="group" hidden></div>
+        <div class="seg" id="sortSeg">
+          <button data-sort="ovr" class="on" data-i18n="byOvr">By OVR</button>
+          <button data-sort="name" data-i18n="byName">By name</button>
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="detail" id="detail"></div>
+      <div class="actions">
+        <button id="btnUndo" class="ghost" data-i18n="undo">Undo</button>
+        <button id="btnRestart" class="ghost" data-i18n="restart">Restart</button>
+        <button id="btnPause" class="ghost">Pause</button>
+        <button id="btnConfirm" class="primary" disabled>Pick</button>
+      </div>
+    </section>
+
+    <aside class="side b" id="sideB"></aside>
+  </div>
+</main>
+
+<!-- SCREEN 3: SUMMARY -->
+<main id="summary" class="screen" hidden>
+  <h2 class="sum-title" id="sumTitle"></h2>
+  <div class="sum-cols" id="sumCols"></div>
+  <section class="card" id="seriesCard">
+    <h2 data-i18n="series">Series</h2>
+    <p class="hint"><span data-i18n="seriesHint"></span> <b id="seriesScore"></b></p>
+    <div class="series-tools">
+      <button id="btnRandomize" class="primary small" data-i18n="randomize">Randomize matchups</button>
+      <button id="btnClearGames" class="ghost small" data-i18n="clearMatchups">Clear matchups</button>
+    </div>
+    <div class="scroll"><table id="seriesTable"></table></div>
+  </section>
+  <section class="card">
+    <h2 data-i18n="bans">Bans</h2>
+    <div id="sumBans" class="ban-list"></div>
+  </section>
+  <div class="start-row">
+    <button id="btnBackSetup" class="ghost" data-i18n="changeSetup">Change setup</button>
+    <button id="btnNew" class="primary" data-i18n="newDraft">New draft</button>
+  </div>
+</main>
+
+<!-- MODAL: RATINGS -->
+<div class="modal" id="ratingsModal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 data-i18n="ratingsTitle">Team ratings</h2>
+      <button id="btnCloseRatings" class="ghost" data-i18n="close">Close</button>
+    </div>
+    <p class="hint" data-i18n="ratingsHint"></p>
+    <div class="modal-tools">
+      <select id="rTeam"></select>
+      <button id="btnResetTeam" class="ghost small" data-i18n="resetTeam">Restore this team</button>
+      <button id="btnResetAll" class="ghost small" data-i18n="resetAll">Restore all</button>
+    </div>
+    <div id="rForm"></div>
+    <details class="io">
+      <summary data-i18n="exportImport">Export / import JSON</summary>
+      <textarea id="ioText" rows="8" spellcheck="false"></textarea>
+      <div class="io-btns">
+        <button id="btnExport" class="ghost small" data-i18n="showMine">Show my ratings</button>
+        <button id="btnCopy" class="ghost small" data-i18n="copy">Copy</button>
+        <button id="btnImport" class="primary small" data-i18n="importBtn">Import pasted text</button>
+        <span id="ioMsg" class="hint"></span>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="modal" id="confirmModal" hidden>
+  <div class="modal-box small-box">
+    <p id="confirmText"></p>
+    <div class="io-btns">
+      <button id="confirmNo" class="ghost" data-i18n="cancel">Cancel</button>
+      <button id="confirmYes" class="primary" data-i18n="yes">Yes</button>
+    </div>
+  </div>
+</div>
+
+<script src="teams.js"></script>
+<script src="teams-extra.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
