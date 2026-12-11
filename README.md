@@ -36,3 +36,7 @@ npm test
 ```
 
 The suite (`test/*.test.js`, Node's built-in runner + jsdom) loads the real `index.html` and scripts in a simulated browser, instruments them with Istanbul and prints a coverage table. The run fails if statements, branches, functions or lines drop below 98 %. An HTML report is written to `coverage/` (git-ignored).
+
+## Publishing
+
+`.github/workflows/pages.yml` runs the tests and, if they pass, publishes the static app (no tests, no logos) to GitHub Pages on every push to `main`. Pages must be enabled once with source **GitHub Actions** (repository Settings → Pages). Online rooms need the app to be reachable by every guest, so share the Pages URL, not a local file.
