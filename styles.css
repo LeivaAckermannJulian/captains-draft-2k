@@ -72,7 +72,11 @@ label input,label select{margin-top:4px;color:var(--ink)}
 .cat-row .seg button i{font-style:normal;opacity:.7;margin-left:4px;font-size:12px}
 .logos-box{margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:10px}
 .logos-box .hint{margin:4px 0 8px}
-.crest.logo{position:relative;filter:drop-shadow(0 2px 3px #0008)}
+.crest.logo{position:relative;filter:drop-shadow(0 2px 3px #0008);width:56px;height:56px}
+.crest.logo.big{width:84px;height:84px}
+.pchip .crest.logo{width:40px;height:40px}
+.slot .crest.logo{width:46px;height:46px}
+.bans .slot .crest.logo{width:40px;height:40px}
 .crest.logo img{width:100%;height:100%;object-fit:contain;display:block}
 .crest.logo b{position:absolute;right:-6px;bottom:-3px;font:700 11px/1.3 var(--head);background:#000c;color:#fff;border-radius:6px;padding:0 4px;letter-spacing:.02em}
 .series-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
