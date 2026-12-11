@@ -626,3 +626,41 @@ test("a guest that says hello with something other than a text nickname gets an 
   host.click("#btnRoomStart");
   assert.equal(host.ls("cd2k.draft").nameB, "");
 });
+
+test("a saved draft the host has not resumed is not shown to guests; Start stays available", async t => {
+  const bus = createBus();
+  const first = await boot(t, { peer: bus });
+  first.click("#btnStart"); first.pickFirst();
+  const saved = first.win.localStorage.getItem("cd2k.draft");
+  const host = await boot(t, { peer: bus, storage: { "cd2k.draft": saved } });
+  assert.equal(host.$("btnResume").hidden, false);
+  host.click("#btnCreateRoom"); await host.settle(12);
+  host.click('#roleCards [data-me="A"]');
+  const b = await join(t, bus, host, "B");
+  assert.ok(b.visible("lobby"));                                     // the old draft is not on air
+  assert.equal(host.$("btnRoomStart").hidden, false);
+  assert.equal(host.$("btnRoomStart").disabled, false);
+  // a guest cannot act on the stale draft
+  const room = new URL(host.q("#roomLinks input").value).searchParams.get("room");
+  const raw = new bus.Peer(); const c = raw.connect(room);
+  c.on("open", () => { c.send({ t: "hello", as: "S" }); c.send({ t: "commit", id: "BOS" }); });
+  await host.settle(10);
+  assert.equal(host.ls("cd2k.draft").actions.length, 1);
+  // resuming puts it on air...
+  host.click("#btnResume");
+  await settleAll(host, b);
+  assert.ok(b.visible("draft"));
+  assert.equal(b.qa("#grid .tile.used").length, 1);
+  assert.equal(host.$("btnRoomStart").hidden, true);
+  // ...and going back to setup takes it off air again
+  for (let i = 0; i < 5; i++) host.advance(31);
+  assert.ok(host.visible("summary"));
+  host.click("#btnBackSetup");
+  await settleAll(host, b);
+  assert.ok(b.visible("lobby"));
+  assert.equal(host.$("btnRoomStart").hidden, false);
+  host.click("#btnRoomStart");
+  await settleAll(host, b);
+  assert.ok(b.visible("draft"));
+  assert.equal(b.qa("#grid .tile.used").length, 0);
+});

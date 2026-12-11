@@ -202,7 +202,7 @@ const canAct = () => net.role === "off" || (!!cur() && net.me === cur().cap);
 
 let pendingMatch = null;
 function newDraft(){
-  readCfg();
+  stale = false; readCfg();
   const firstCap = cfg.first === "coin" ? (Math.random() < .5 ? "A" : "B") : cfg.first;
   const other = firstCap === "A" ? "B" : "A";
   D = {
@@ -483,7 +483,9 @@ $("poolClear").addEventListener("click", () => { cfg.pool = []; savePool(); });
 $("btnStart").addEventListener("click", newDraft);
 $("btnResume").addEventListener("click", () => {
   if (!D) return;
+  stale = false;
   if (cur()) { startTurn(); show("draft"); renderDraft(); } else { show("summary"); renderSummary(); }
+  sync(); renderRoom();
 });
 
 // Draft
@@ -539,7 +541,7 @@ $("btnRandomize").addEventListener("click", () => {
 });
 $("btnClearGames").addEventListener("click", () => { if (!D || !D.games) return; D.games = D.games.map(() => ({ a: "", b: "", w: "" })); save(); afterSeries(); renderSeries(); });
 $("btnNew").addEventListener("click", newDraft);
-$("btnBackSetup").addEventListener("click", () => { show("setup"); $("btnResume").hidden = !D; });
+$("btnBackSetup").addEventListener("click", () => { show("setup"); $("btnResume").hidden = !D; stale = !!D; sync(); renderRoom(); });
 
 // Ratings
 function fillRatingTeams(){
@@ -784,7 +786,9 @@ $("btnTourReset").addEventListener("click", () => ask(t("askTourReset"), () => {
 
 /* ---------- Online room (the host page runs the draft; guests mirror it) ---------- */
 const sync = () => { if (net.role === "host") for (const c of net.conns) c.send(snapshot()); };
-const snapshot = () => ({ t: "state", D, sel, paused, turnLeft, ov: overrides });
+// A saved draft the host has not resumed is not on air: guests stay in the lobby until it starts or is resumed.
+let stale = false;
+const snapshot = () => ({ t: "state", D: stale ? null : D, sel, paused, turnLeft, ov: overrides });
 const peerErr = e => e.type === "browser-incompatible" ? t("roomIncompat") : t("roomError", { e: e.type || "error" });
 let peerLoading = null;
 const loadPeer = () => window.Peer ? Promise.resolve() : peerLoading || (peerLoading = new Promise((res, rej) => {
@@ -809,7 +813,7 @@ function renderRoom(){
     return `<div class="room-row" data-role="${r}"><p>${esc(t(k))}<em>${esc(n ? t("roomConnected", { n }) : t("roomWaiting"))}</em></p><div class="copyrow"><input readonly value="${esc(url)}" aria-label="${esc(t(k))}"><button class="ghost small" data-copy>${esc(t("copy"))}</button></div></div>`;
   }).join("");
   $("capsRow").hidden = host; $("nickRow").hidden = !chosen || net.me === "S"; syncFirstLabels();
-  const ready = filled("A") && filled("B"), idle = !D || !cur();
+  const ready = filled("A") && filled("B"), idle = !D || stale || !cur();
   $("btnRoomStart").hidden = !chosen || !idle;
   $("btnRoomStart").disabled = !ready;
   $("roomNeed").textContent = chosen && idle && !ready ? t("roomNeed") : "";
@@ -831,7 +835,7 @@ function hostMsg(c, m){
     return;
   }
   const st = cur();
-  if (!c.role || !st || c.role !== st.cap || typeof m.id !== "string") return;
+  if (!c.role || !st || stale || c.role !== st.cap || typeof m.id !== "string") return;
   if (m.t === "sel" && canPick(m.id)) { select(m.id); renderGrid(); renderDraft(); }
   else if (m.t === "commit") commit(m.id);
 }
@@ -919,7 +923,7 @@ async function connectClient(nick){
 
 // Saved draft
 const saved = net.role === "client" ? null : store.get(K.draft, null);
-if (saved && Array.isArray(saved.steps) && Array.isArray(saved.actions)) { D = saved; $("btnResume").hidden = false; }
+if (saved && Array.isArray(saved.steps) && Array.isArray(saved.actions)) { D = saved; stale = true; $("btnResume").hidden = false; }
 renderRoom(); setBadge();
 if (net.role === "client") startClient();
 
