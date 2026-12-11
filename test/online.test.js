@@ -11,8 +11,12 @@ async function openRoom(t, bus, me = "A", opts = {}) {
   return host;
 }
 const linkOf = (host, role) => new URL(host.q(`#roomLinks [data-role="${role}"] input`).value).search;
+// Captain guests choose a nickname first; spectators connect straight away.
+const submit = (g, nick = "") => { g.set("#nickGuest", nick); g.fire("#joinForm", "submit"); };
 async function join(t, bus, host, role, opts = {}) {
-  const g = await boot(t, { peer: bus, search: linkOf(host, role), ...opts });
+  const { nick = "", ...rest } = opts;
+  const g = await boot(t, { peer: bus, search: linkOf(host, role), ...rest });
+  if (role !== "S") submit(g, nick);
   await g.settle(12);
   await host.settle(12);
   return g;
@@ -139,6 +143,7 @@ test("a captain slot that is already taken is refused; spectators are unlimited"
   const host = await openRoom(t, bus);
   const room = new URL(host.q("#roomLinks input").value).searchParams.get("room");
   const asA = await boot(t, { peer: bus, search: `?room=${room}&as=A` });   // the host is already captain A
+  submit(asA);
   await settleAll(asA, host);
   assert.equal(asA.$("lobbyMsg").textContent, "That captain slot is already taken. Ask the host for another link.");
   await join(t, bus, host, "B");
@@ -163,8 +168,8 @@ test("an unknown or missing role joins as spectator", async t => {
 test("each captain picks only on their own turn and everyone sees the same draft", async t => {
   const bus = createBus();
   const host = await openRoom(t, bus);
-  const b = await join(t, bus, host, "B"), s = await join(t, bus, host, "S");
-  host.set("#nameA", "Ana"); host.set("#nameB", "Beto");
+  host.set("#nickHost", "Ana");
+  const b = await join(t, bus, host, "B", { nick: "Beto" }), s = await join(t, bus, host, "S");
   await startOnline(host, b, s);
   assert.equal(host.$("roomModal").hidden, true);
   for (const g of [host, b, s]) { assert.ok(g.visible("draft")); assert.equal(g.$("turnText").textContent, "Ana — bans (1/6)"); }
@@ -469,13 +474,16 @@ test("errors: the room cannot be opened, the peer library is missing", async t =
 
 test("errors for guests: the room does not exist, no library, no WebRTC", async t => {
   const solo = await boot(t, { peer: createBus(), search: "?room=cd2k-nothere&as=B" });
+  submit(solo);
   await solo.settle(15);
   assert.equal(solo.$("lobbyMsg").textContent, "Connection error (peer-unavailable).");
   const noLib = await boot(t, { vendor: "empty", search: "?room=x&as=B" });
+  submit(noLib);
   await noLib.settle(12);
   assert.equal(noLib.$("lobbyMsg").textContent, "Could not load the online module.");
   const incompat = createBus(); incompat.fail = "browser-incompatible";
   const guest = await boot(t, { peer: incompat, search: "?room=x&as=A" });
+  submit(guest);
   await guest.settle(12);
   assert.match(guest.$("lobbyMsg").textContent, /blocks online rooms \(WebRTC\)/);
 });
@@ -493,6 +501,7 @@ test("guests ignore malformed messages and reset on an empty or invalid state", 
   let conn = null;
   raw.on("connection", c => { conn = c; });
   const g = await boot(t, { peer: bus, search: "?room=rawhost&as=A" });
+  submit(g);
   await g.settle(15);
   assert.ok(conn);
   for (const m of [null, "x", { t: "nope" }]) conn.send(m);
@@ -528,4 +537,92 @@ test("guests never save the host's draft", async t => {
   assert.equal(b.$("btnTour").hidden, true);
   await startOnline(host, b);
   assert.equal(b.ls("cd2k.draft"), null);
+});
+
+test("the captains' names form disappears while hosting and comes back when the room closes", async t => {
+  const bus = createBus();
+  const host = await boot(t, { peer: bus });
+  assert.equal(host.$("capsRow").hidden, false);
+  assert.equal(host.$("first").options[0].textContent, "Captain A");
+  host.click("#btnCreateRoom"); await host.settle(12);
+  assert.equal(host.$("capsRow").hidden, true);                     // the room is open: nicknames replace the names form
+  assert.deepEqual([...host.$("first").options].map(o => o.textContent).slice(0, 2), ["Host captain", "Guest captain"]);
+  host.click("#btnCloseRoom");
+  assert.equal(host.$("capsRow").hidden, false);
+  assert.equal(host.$("first").options[0].textContent, "Captain A");
+});
+
+test("the host nickname is asked in the dialog for captains only and is remembered", async t => {
+  const bus = createBus();
+  const host = await openRoom(t, bus, null, { storage: { "cd2k.nick": "\"Saved\"" } });
+  assert.equal(host.$("nickRow").hidden, true);
+  host.click('#roleCards [data-me="A"]');
+  assert.equal(host.$("nickRow").hidden, false);
+  assert.equal(host.$("nickHost").value, "Saved");
+  assert.equal(host.$("nickHost").placeholder, "Nickname");
+  const spectator = await openRoom(t, createBus(), "S");
+  assert.equal(spectator.$("nickRow").hidden, true);
+  const none = await openRoom(t, createBus(), "B");
+  assert.equal(none.$("nickHost").value, "");
+});
+
+test("online drafts use the nicknames and leave the offline names untouched", async t => {
+  const bus = createBus();
+  const host = await openRoom(t, bus, "A", { storage: { "cd2k.cfg": { nameA: "Offline A", nameB: "Offline B" } } });
+  host.set("#nickHost", "  Ana  ");
+  const b = await join(t, bus, host, "B", { nick: "Beto" });
+  await startOnline(host, b);
+  const d = host.ls("cd2k.draft");
+  assert.deepEqual([d.nameA, d.nameB], ["Ana", "Beto"]);
+  assert.equal(host.$("tbNameA").textContent, "Ana");
+  assert.equal(b.$("tbNameB").textContent, "Beto");
+  assert.equal(host.$("nameA").value, "Offline A");
+  assert.equal(host.ls("cd2k.cfg").nameB, "Offline B");
+  assert.equal(host.ls("cd2k.nick"), "Ana");
+  assert.equal(b.ls("cd2k.nick"), "Beto");
+});
+
+test("an organizer uses the nicknames of both captains; empty nicknames fall back to the default names", async t => {
+  const bus = createBus();
+  const host = await openRoom(t, bus, "S");
+  const a = await join(t, bus, host, "A", { nick: "x".repeat(30) });
+  const b = await join(t, bus, host, "B");
+  await startOnline(host, a, b);
+  const d = host.ls("cd2k.draft");
+  assert.equal(d.nameA, "x".repeat(20));
+  assert.equal(d.nameB, "");
+  assert.equal(host.$("tbNameB").textContent, "Captain B");
+  assert.equal(host.ls("cd2k.nick"), null);                         // an organizer has no nickname of their own
+});
+
+test("the guest form is shown for captains before connecting, remembers the nickname and is translated", async t => {
+  const bus = createBus();
+  const host = await openRoom(t, bus);
+  const g = await boot(t, { peer: bus, search: linkOf(host, "B"), storage: { "cd2k.nick": "\"Beto\"" } });
+  await g.settle(10);
+  assert.equal(g.$("joinForm").hidden, false);
+  assert.equal(g.$("nickGuest").value, "Beto");
+  assert.equal(g.$("lobbyMsg").textContent, "Choose your nickname to join the draft.");
+  assert.equal(status(host, "B"), "waiting");                        // not connected yet
+  g.click('#langSeg [data-lang="es"]');
+  assert.equal(g.$("lobbyMsg").textContent, "Elegí tu apodo para entrar al draft.");
+  assert.equal(g.q("#joinForm button").textContent, "Entrar");
+  g.fire("#joinForm", "submit");
+  await settleAll(g, host);
+  assert.equal(g.$("joinForm").hidden, true);
+  assert.equal(status(host, "B"), "1 connected");
+  const spec = await boot(t, { peer: bus, search: linkOf(host, "S") });
+  await spec.settle(10);
+  assert.equal(spec.$("joinForm").hidden, true);                    // spectators need no nickname
+});
+
+test("a guest that says hello with something other than a text nickname gets an empty one", async t => {
+  const bus = createBus();
+  const host = await openRoom(t, bus);
+  const room = new URL(host.q("#roomLinks input").value).searchParams.get("room");
+  const p = new bus.Peer(); const c = p.connect(room);
+  c.on("open", () => c.send({ t: "hello", as: "B", nick: 5 }));
+  await host.settle(10);
+  host.click("#btnRoomStart");
+  assert.equal(host.ls("cd2k.draft").nameB, "");
 });

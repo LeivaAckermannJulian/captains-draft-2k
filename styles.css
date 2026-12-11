@@ -248,3 +248,7 @@ td select{min-width:150px}
 .room-row em{font-style:normal;color:var(--gold);font-size:13px;margin-left:6px}
 .copyrow{display:flex;gap:8px;align-items:center}
 .copyrow input{margin:0;font-size:14px}
+
+.join-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:12px;max-width:420px}
+.join-form label{flex:1 1 220px;margin:0}
+#nickRow{max-width:320px}

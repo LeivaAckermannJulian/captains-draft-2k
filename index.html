@@ -31,7 +31,7 @@
   <div class="setup-grid">
     <section class="card">
       <h2 data-i18n="captains">Captains</h2>
-      <div class="caps">
+      <div class="caps" id="capsRow">
         <label class="cap a"><span data-i18n="capA">Captain A</span><input id="nameA" maxlength="20" data-i18n-ph="capA"></label>
         <label class="cap b"><span data-i18n="capB">Captain B</span><input id="nameB" maxlength="20" data-i18n-ph="capB"></label>
       </div>
@@ -190,7 +190,12 @@
 
 <!-- SCREEN 5: ONLINE LOBBY (guests) -->
 <main id="lobby" class="screen" hidden>
-  <section class="card"><h2 data-i18n="lobbyTitle">Online draft</h2><p class="hint" id="lobbyMsg"></p></section>
+  <section class="card"><h2 data-i18n="lobbyTitle">Online draft</h2><p class="hint" id="lobbyMsg"></p>
+    <form id="joinForm" class="join-form" hidden>
+      <label><span data-i18n="nickLabel">Your nickname</span><input id="nickGuest" maxlength="20" data-i18n-ph="nickPh"></label>
+      <button class="primary" data-i18n="join">Join</button>
+    </form>
+  </section>
 </main>
 
 <!-- MODAL: ONLINE ROOM -->
@@ -203,6 +208,7 @@
     <p class="hint" data-i18n="roleHint"></p>
     <p class="hint" id="roomMsg"></p>
     <div class="roles" id="roleCards"></div>
+    <label id="nickRow" hidden><span data-i18n="nickLabel">Your nickname</span><input id="nickHost" maxlength="20" data-i18n-ph="nickPh"></label>
     <div id="roomLinks"></div>
     <p class="hint" id="roomNeed"></p>
     <p class="hint" data-i18n="roomPrivacy"></p>

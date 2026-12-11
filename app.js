@@ -6,7 +6,7 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k){ try { localStorage.removeItem(k); } catch {} }
 };
-const K = { cfg: "cd2k.cfg", ratings: "cd2k.ratings", draft: "cd2k.draft", sound: "cd2k.sound", history: "cd2k.history", tour: "cd2k.tour" };
+const K = { cfg: "cd2k.cfg", ratings: "cd2k.ratings", draft: "cd2k.draft", sound: "cd2k.sound", history: "cd2k.history", tour: "cd2k.tour", nick: "cd2k.nick" };
 // Online room: "off", "host" (this page runs the draft) or "client" (opened from a room link).
 const qp = new URLSearchParams(location.search);
 const net = { role: qp.get("room") ? "client" : "off", as: ["A", "B", "S"].includes(qp.get("as")) ? qp.get("as") : "S", room: qp.get("room"), me: qp.get("room") ? (["A", "B", "S"].includes(qp.get("as")) ? qp.get("as") : "S") : null, ready: false, peer: null, conn: null, conns: [], key: "", sent: "", lost: false };
@@ -94,8 +94,9 @@ function fillCfg(){
 }
 function syncFirstLabels(){
   const o = $("first").options;
-  o[0].textContent = $("nameA").value.trim() || t("capA");
-  o[1].textContent = $("nameB").value.trim() || t("capB");
+  const online = net.role === "host";
+  o[0].textContent = online ? t("roleHostCap") : $("nameA").value.trim() || t("capA");
+  o[1].textContent = online ? t("roleGuestCap") : $("nameB").value.trim() || t("capB");
 }
 function renderPresets(){
   $("presets").innerHTML = ["quick", "bo3", "bo5", "custom"].map(k =>
@@ -421,7 +422,7 @@ function onLang(){
   if (!$("statsModal").hidden) renderStats();
   if (!$("tour").hidden) renderTour();
   renderRoom(); setBadge();
-  if (net.role === "client" && !$("lobby").hidden) $("lobbyMsg").textContent = t(net.lost ? "lobbyLost" : "lobbyWait");
+  if (net.role === "client" && !$("lobby").hidden) $("lobbyMsg").textContent = t(net.lost ? "lobbyLost" : !$("joinForm").hidden ? "lobbyNick" : "lobbyWait");
 }
 $("langSeg").addEventListener("click", e => { const b = e.target.closest("[data-lang]"); if (!b) return; setLang(b.dataset.lang); onLang(); });
 
@@ -807,6 +808,7 @@ function renderRoom(){
     const url = `${base}?room=${encodeURIComponent(net.room)}&as=${r}`, n = net.conns.filter(c => c.role === r).length;
     return `<div class="room-row" data-role="${r}"><p>${esc(t(k))}<em>${esc(n ? t("roomConnected", { n }) : t("roomWaiting"))}</em></p><div class="copyrow"><input readonly value="${esc(url)}" aria-label="${esc(t(k))}"><button class="ghost small" data-copy>${esc(t("copy"))}</button></div></div>`;
   }).join("");
+  $("capsRow").hidden = host; $("nickRow").hidden = !chosen || net.me === "S"; syncFirstLabels();
   const ready = filled("A") && filled("B"), idle = !D || !cur();
   $("btnRoomStart").hidden = !chosen || !idle;
   $("btnRoomStart").disabled = !ready;
@@ -824,7 +826,8 @@ function hostMsg(c, m){
     if (c.role) return;
     const as = ["A", "B"].includes(m.as) ? m.as : "S";
     if (as !== "S" && filled(as)) { c.send({ t: "deny" }); return; }
-    c.role = as; net.conns.push(c); c.send(snapshot()); renderRoom();
+    c.role = as; c.nick = typeof m.nick === "string" ? m.nick.trim().slice(0, 20) : "";
+    net.conns.push(c); c.send(snapshot()); renderRoom();
     return;
   }
   const st = cur();
@@ -852,10 +855,19 @@ $("btnCloseRoomModal").addEventListener("click", () => { $("roomModal").hidden =
 $("btnCloseRoom").addEventListener("click", () => closeRoom());
 $("roleCards").addEventListener("click", e => {
   const b = e.target.closest("[data-me]"); if (!b) return;
-  net.me = b.dataset.me; renderRoom(); setBadge();
+  net.me = b.dataset.me; $("nickHost").value = store.get(K.nick, ""); renderRoom(); setBadge();
   if (D && cur() && !$("draft").hidden) renderDraft();
 });
-$("btnRoomStart").addEventListener("click", () => { newDraft(); $("roomModal").hidden = true; });
+// Online drafts use the nicknames the captains chose; the offline names in the form are left untouched.
+const nickOf = r => r === net.me ? $("nickHost").value.trim().slice(0, 20) : (net.conns.find(c => c.role === r) || {}).nick || "";
+$("btnRoomStart").addEventListener("click", () => {
+  const keep = [$("nameA").value, $("nameB").value];
+  if (net.me !== "S") store.set(K.nick, nickOf(net.me));
+  $("nameA").value = nickOf("A"); $("nameB").value = nickOf("B");
+  newDraft();
+  $("nameA").value = keep[0]; $("nameB").value = keep[1]; readCfg(); syncFirstLabels();
+  $("roomModal").hidden = true;
+});
 $("roomLinks").addEventListener("click", async e => {
   const b = e.target.closest("[data-copy]"); if (!b) return;
   const input = b.previousElementSibling;
@@ -878,16 +890,25 @@ function applyState(m){
   } else if (cur()) { if ($("draft").hidden) show("draft"); renderDraft(); }
   else { if ($("summary").hidden) show("summary"); renderSummary(); }
 }
-async function startClient(){
+function startClient(){
   ["btnRatings", "btnStats", "btnTour"].forEach(id => $(id).hidden = true);
   show("lobby"); setBadge();
+  if (net.me === "S") { connectClient(""); return; }
+  $("joinForm").hidden = false; $("nickGuest").value = store.get(K.nick, ""); $("lobbyMsg").textContent = t("lobbyNick");
+}
+$("joinForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const nick = $("nickGuest").value.trim().slice(0, 20);
+  store.set(K.nick, nick); $("joinForm").hidden = true; connectClient(nick);
+});
+async function connectClient(nick){
   $("lobbyMsg").textContent = t("lobbyConnecting");
   try { await loadPeer(); } catch { $("lobbyMsg").textContent = t("roomNoLib"); return; }
   net.peer = new window.Peer();
   net.peer.on("error", e => { $("lobbyMsg").textContent = peerErr(e); });
   net.peer.on("open", () => {
     const conn = net.conn = net.peer.connect(net.room, { reliable: true, serialization: "json" });
-    conn.on("open", () => conn.send({ t: "hello", as: net.as }));
+    conn.on("open", () => conn.send({ t: "hello", as: net.as, nick }));
     conn.on("data", m => {
       if (m && m.t === "deny") { show("lobby"); $("lobbyMsg").textContent = t("lobbyTaken"); }
       else if (m && m.t === "state") applyState(m);
