@@ -40,6 +40,8 @@ const DICT = {
     catsLabel: "Teams to include", cat_current: "Current", cat_classic: "Classic", cat_allTime: "All-Time",
     randomize: "Randomize matchups", clearMatchups: "Clear matchups",
     detailMetaCat: "{cat} · OVR {ovr} · {conf} Conference · Starters avg {avg}",
+    logosTitle: "Team logos", logosHint: "Choose or drop image files named by team code (ATL.png, BOS.png…) or by id for one specific team (CHI96.png). They stay in this browser only.",
+    logosPick: "Choose images", logosClear: "Remove my logos", logosCount: "{n} logos loaded", logosAdded: "Added {n}, skipped {s} (name not recognised, not an image, or over 2 MB).", logosNoSave: "Logos work for this visit but could not be saved in this browser.",
     cancel: "Cancel", yes: "Yes",
     askRestart: "Restart the draft? All picks and bans will be lost.",
     askResetAll: "Restore the ratings of all 30 teams to factory values?"
@@ -84,6 +86,8 @@ const DICT = {
     catsLabel: "Equipos a incluir", cat_current: "Actuales", cat_classic: "Clásicos", cat_allTime: "All-Time",
     randomize: "Sortear enfrentamientos", clearMatchups: "Limpiar enfrentamientos",
     detailMetaCat: "{cat} · OVR {ovr} · Conferencia {conf} · Promedio titulares {avg}",
+    logosTitle: "Logos de equipos", logosHint: "Elegí o arrastrá imágenes con el código del equipo como nombre (ATL.png, BOS.png…) o con el id para un equipo puntual (CHI96.png). Quedan solo en este navegador.",
+    logosPick: "Elegir imágenes", logosClear: "Quitar mis logos", logosCount: "{n} logos cargados", logosAdded: "Agregados {n}, omitidos {s} (nombre no reconocido, no es imagen o pesa más de 2 MB).", logosNoSave: "Los logos funcionan en esta visita pero no se pudieron guardar en este navegador.",
     cancel: "Cancelar", yes: "Sí",
     askRestart: "¿Reiniciar el draft? Se pierden todos los picks y bans.",
     askResetAll: "¿Restaurar los ratings de los 30 equipos a los valores de fábrica?"

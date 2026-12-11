@@ -38,7 +38,12 @@ const MOTIFS = [
   "M38 8H62V112L50 116L38 112Z"
 ];
 const lbl = (y, size, sw, txt) => `<text x="50" y="${y}" text-anchor="middle" font-family="Oswald,Impact,sans-serif" font-weight="700" font-size="${size}" fill="#fff" stroke="#000" stroke-opacity=".75" stroke-width="${sw}" paint-order="stroke" stroke-linejoin="round">${esc(txt)}</text>`;
+// Optional user-supplied logos: folder logos/ and images stored in this browser (IndexedDB).
+const logoMap = {}, folderMap = {}, dbMap = {};
+const logoUrl = tm => logoMap[tm.id.toUpperCase()] || logoMap[(tm.abbr || tm.id).toUpperCase()];
 const crest = (tm, big) => {
+  const u = logoUrl(tm);
+  if (u) return `<span class="crest logo${big ? " big" : ""}" role="img" aria-label="${esc(tm.name)}"><img src="${esc(u)}" alt="" draggable="false">${tm.yr ? `<b>${esc(tm.yr)}</b>` : ""}</span>`;
   const m = MOTIFS[tm.shape];
   const motif = m ? `<path d="${m}" fill="${tm.c2}"/>`
     : `<path d="M16 16H84V61C84 87 66 101 50 108C34 101 16 87 16 61Z" fill="none" stroke="${tm.c2}" stroke-width="6"/>`;
@@ -529,6 +534,60 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") { $("confirmModal").hidden = true; if (!$("ratingsModal").hidden) $("btnCloseRatings").click(); }
   if (e.key === "Enter" && !$("draft").hidden && sel && !e.target.closest(".tile,input,select,textarea,button")) commit(sel);
 });
+
+// Logos
+const idbOpen = () => new Promise((res, rej) => { try { const r = indexedDB.open("cd2k", 1); r.onupgradeneeded = () => r.result.createObjectStore("logos"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+async function dbAll(){ const db = await idbOpen(); return new Promise(res => { const out = {}, c = db.transaction("logos").objectStore("logos").openCursor(); c.onsuccess = () => { const cu = c.result; if (cu) { out[cu.key] = cu.value; cu.continue(); } else res(out); }; c.onerror = () => res(out); }); }
+async function dbPut(k, v){ const db = await idbOpen(); return new Promise((res, rej) => { const tx = db.transaction("logos", "readwrite"); tx.objectStore("logos").put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function dbClear(){ const db = await idbOpen(); return new Promise((res, rej) => { const tx = db.transaction("logos", "readwrite"); tx.objectStore("logos").clear(); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+function rebuildLogos(){ Object.keys(logoMap).forEach(k => delete logoMap[k]); Object.assign(logoMap, folderMap, dbMap); }
+function rerender(){
+  renderSeq();
+  if (D && cur() && !$("draft").hidden) renderDraft();
+  if (D && !cur() && !$("summary").hidden) renderSummary();
+  if (!$("ratingsModal").hidden) renderRatings();
+}
+const logoCount = () => t("logosCount", { n: Object.keys(logoMap).length });
+async function loadFolderLogos(){
+  let names = null;
+  try { const r = await fetch("logos/index.json"); if (r.ok) { const j = await r.json(); if (Array.isArray(j)) names = j.filter(n => typeof n === "string" && /^[\w-]+\.(png|webp|svg|jpe?g)$/i.test(n)); } } catch {}
+  if (!names) names = [...new Set(teams.map(x => x.abbr || x.id))].map(c => c + ".png");
+  await Promise.all(names.map(n => new Promise(res => {
+    const im = new Image();
+    im.onload = () => { folderMap[n.replace(/\.[^.]+$/, "").toUpperCase()] = "logos/" + n; res(); };
+    im.onerror = res; im.src = "logos/" + n;
+  })));
+}
+async function addLogoFiles(files){
+  const keys = new Set(teams.flatMap(x => [x.id.toUpperCase(), (x.abbr || x.id).toUpperCase()]));
+  let added = 0, skipped = 0, saveFail = false;
+  for (const f of files) {
+    const key = f.name.replace(/\.[^.]+$/, "").toUpperCase();
+    if (!f.type.startsWith("image/") || f.size > 2e6 || !keys.has(key)) { skipped++; continue; }
+    const url = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+    dbMap[key] = url; added++;
+    try { await dbPut(key, url); } catch { saveFail = true; }
+  }
+  rebuildLogos(); rerender();
+  $("logoMsg").textContent = t("logosAdded", { n: added, s: skipped }) + " " + logoCount() + (saveFail ? " " + t("logosNoSave") : "");
+}
+async function initLogos(){
+  try { Object.assign(dbMap, await dbAll()); } catch {}
+  await loadFolderLogos();
+  rebuildLogos();
+  if (Object.keys(logoMap).length) rerender();
+}
+$("btnPickLogos").addEventListener("click", () => $("logoFiles").click());
+$("logoFiles").addEventListener("change", e => { addLogoFiles([...e.target.files]); e.target.value = ""; });
+$("btnClearLogos").addEventListener("click", async () => {
+  Object.keys(dbMap).forEach(k => delete dbMap[k]);
+  try { await dbClear(); } catch {}
+  rebuildLogos(); rerender(); $("logoMsg").textContent = logoCount();
+});
+$("ratingsModal").addEventListener("dragover", e => e.preventDefault());
+$("ratingsModal").addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) addLogoFiles([...e.dataTransfer.files]); });
+$("btnRatings").addEventListener("click", () => { $("logoMsg").textContent = logoCount(); });
+initLogos();
 
 // Saved draft
 const saved = store.get(K.draft, null);

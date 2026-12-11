@@ -1,3 +1,6 @@
 .claude/
 node_modules/
 *.log
+
+/logos/*
+!/logos/README.md

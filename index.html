@@ -172,6 +172,15 @@
       <button id="btnResetAll" class="ghost small" data-i18n="resetAll">Restore all</button>
     </div>
     <div id="rForm"></div>
+    <div class="logos-box">
+      <div><b data-i18n="logosTitle">Team logos</b><p class="hint" data-i18n="logosHint"></p></div>
+      <input type="file" id="logoFiles" accept="image/*" multiple hidden>
+      <div class="io-btns" style="justify-content:flex-start">
+        <button id="btnPickLogos" class="ghost small" data-i18n="logosPick">Choose images</button>
+        <button id="btnClearLogos" class="ghost small" data-i18n="logosClear">Remove my logos</button>
+        <span id="logoMsg" class="hint"></span>
+      </div>
+    </div>
     <details class="io">
       <summary data-i18n="exportImport">Export / import JSON</summary>
       <textarea id="ioText" rows="8" spellcheck="false"></textarea>
