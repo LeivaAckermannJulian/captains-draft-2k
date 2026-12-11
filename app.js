@@ -9,7 +9,7 @@ const store = {
 const K = { cfg: "cd2k.cfg", ratings: "cd2k.ratings", draft: "cd2k.draft", sound: "cd2k.sound", history: "cd2k.history", tour: "cd2k.tour" };
 // Online room: "off", "host" (this page runs the draft) or "client" (opened from a room link).
 const qp = new URLSearchParams(location.search);
-const net = { role: qp.get("room") ? "client" : "off", as: ["A", "B", "S"].includes(qp.get("as")) ? qp.get("as") : "S", room: qp.get("room"), peer: null, conn: null, conns: [], key: "", sent: "", lost: false };
+const net = { role: qp.get("room") ? "client" : "off", as: ["A", "B", "S"].includes(qp.get("as")) ? qp.get("as") : "S", room: qp.get("room"), me: qp.get("room") ? (["A", "B", "S"].includes(qp.get("as")) ? qp.get("as") : "S") : null, ready: false, peer: null, conn: null, conns: [], key: "", sent: "", lost: false };
 
 /* ---------- Teams ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -197,7 +197,7 @@ function allowed(id){
 }
 function allowedList(){ const av = available(), ok = av.filter(x => allowed(x.id)); return ok.length ? ok : av; }
 const canPick = id => allowedList().some(x => x.id === id);
-const canAct = () => net.role !== "client" || (!!cur() && net.as === cur().cap);
+const canAct = () => net.role === "off" || (!!cur() && net.me === cur().cap);
 
 let pendingMatch = null;
 function newDraft(){
@@ -212,7 +212,7 @@ function newDraft(){
     actions: [], reserve: { A: cfg.reserveSec, B: cfg.reserveSec }, games: null
   };
   pendingMatch = null;
-  startTurn(); save(); show("draft"); renderDraft();
+  startTurn(); save(); show("draft"); renderDraft(); renderRoom();
   if (D.coin) toast(t("coinToast", { name: nameOf(firstCap) }));
 }
 function save(){ if (D) store.set(K.draft, D); sync(); }
@@ -240,7 +240,7 @@ function finish(){
     store.set(K.cfg, cfg); renderPool();
   }
   save(); beep(880, .3); setTimeout(() => beep(1175, .35), 160);
-  afterSeries(); show("summary"); renderSummary();
+  afterSeries(); show("summary"); renderSummary(); renderRoom();
 }
 
 function tick(){
@@ -292,6 +292,7 @@ function renderClock(){
 function renderDraft(){
   const st = cur(); if (!st) return;
   $("tbNameA").textContent = nameOf("A"); $("tbNameB").textContent = nameOf("B");
+  $("tagA").textContent = roleTag("A"); $("tagB").textContent = roleTag("B");
   $("turnText").textContent = `${nameOf(st.cap)} — ${t(st.act === "ban" ? "turnBan" : "turnPick")} (${D.actions.length + 1}/${D.steps.length})`;
   $("turnText").className = st.cap;
   document.querySelector(".tb-side.a").classList.toggle("on", st.cap === "A");
@@ -305,6 +306,7 @@ function renderDraft(){
   $("btnPause").textContent = t(paused ? "unpause" : "pause");
   renderCatFilter(); renderSide("A"); renderSide("B"); renderGrid(); renderDetail(); renderClock();
 }
+const roleTag = c => net.role === "off" ? "" : t(c === "A" ? "roleHostCap" : "roleGuestCap") + (net.me === c ? " · " + t("you") : "");
 function renderCatFilter(){
   const cats = CATS.filter(c => teams.some(tm => tm.cat === c && inPool(tm.id)));
   const box = $("catFilter");
@@ -516,7 +518,7 @@ $("grid").addEventListener("keydown", e => {
 $("btnConfirm").addEventListener("click", () => sel && commit(sel));
 $("btnUndo").addEventListener("click", undo);
 $("btnPause").addEventListener("click", () => { paused = !paused; last = performance.now(); renderDraft(); sync(); });
-$("btnRestart").addEventListener("click", () => ask(t("askRestart"), () => { store.del(K.draft); D = null; show("setup"); $("btnResume").hidden = true; sync(); }));
+$("btnRestart").addEventListener("click", () => ask(t("askRestart"), () => { store.del(K.draft); D = null; show("setup"); $("btnResume").hidden = true; sync(); renderRoom(); }));
 $("confSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.conf = b.dataset.conf; [...$("confSeg").children].forEach(x => x.classList.toggle("on", x === b)); renderGrid(); });
 $("catFilter").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.cat = b.dataset.cat; renderCatFilter(); renderGrid(); });
 $("sortSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.sort = b.dataset.sort; [...$("sortSeg").children].forEach(x => x.classList.toggle("on", x === b)); renderGrid(); });
@@ -594,7 +596,7 @@ $("btnSound").addEventListener("click", () => { soundOn = !soundOn; store.set(K.
 $("confirmNo").addEventListener("click", () => { $("confirmModal").hidden = true; askCb = null; });
 $("confirmYes").addEventListener("click", () => { $("confirmModal").hidden = true; const cb = askCb; askCb = null; cb && cb(); });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { $("confirmModal").hidden = true; $("statsModal").hidden = true; if (!$("ratingsModal").hidden) $("btnCloseRatings").click(); }
+  if (e.key === "Escape") { $("confirmModal").hidden = true; $("statsModal").hidden = true; $("roomModal").hidden = true; if (!$("ratingsModal").hidden) $("btnCloseRatings").click(); }
   if (e.key === "Enter" && !$("draft").hidden && sel && !e.target.closest(".tile,input,select,textarea,button")) commit(sel);
 });
 
@@ -791,29 +793,37 @@ const loadPeer = () => window.Peer ? Promise.resolve() : peerLoading || (peerLoa
   document.head.appendChild(sc);
 }));
 function setBadge(){
-  const txt = net.role === "host" ? t("badgeHost") : net.role === "client" ? t(net.lost ? "badgeLost" : "badge_" + net.as) : "";
+  const txt = net.role === "host" ? (net.me ? t("badge_" + net.me) : t("badgeHost")) : net.role === "client" ? t(net.lost ? "badgeLost" : "badge_" + net.me) : "";
   $("roleBadge").hidden = !txt; $("roleBadge").textContent = txt;
 }
+const filled = r => net.me === r || net.conns.some(c => c.role === r);
 function renderRoom(){
-  const on = net.role === "host";
-  $("roomOff").hidden = on; $("roomOn").hidden = !on;
-  if (!on) { $("roomLinks").innerHTML = ""; return; }
+  const host = net.role === "host", chosen = host && !!net.me;
+  $("roleCards").innerHTML = [["A", "roleHostCap", "👑"], ["B", "roleGuestCap", "🛡️"], ["S", "roleSpec", "👁️"]].map(([r, k, icon]) =>
+    `<button type="button" class="rolecard${net.me === r ? " on" : ""}" data-me="${r}"${net.ready && !chosen ? "" : " disabled"}><span class="ric">${icon}</span>${esc(t(k))}</button>`).join("");
   const base = location.href.split(/[?#]/)[0];
-  $("roomLinks").innerHTML = [["A", "roomCapA"], ["B", "roomCapB"], ["S", "roomSpec"]].map(([r, k]) => {
+  const rows = !chosen ? [] : net.me === "S" ? [["A", "roomSendHost"], ["B", "roomSendGuest"], ["S", "roomSendSpec"]] : [[net.me === "A" ? "B" : "A", "roomSendCap"], ["S", "roomSendSpec"]];
+  $("roomLinks").innerHTML = rows.map(([r, k]) => {
     const url = `${base}?room=${encodeURIComponent(net.room)}&as=${r}`, n = net.conns.filter(c => c.role === r).length;
-    return `<div class="room-row"><b>${esc(t(k))}</b><input readonly value="${esc(url)}" aria-label="${esc(t(k))}"><button class="ghost small" data-copy>${esc(t("copy"))}</button><em>${esc(n ? t("roomConnected", { n }) : t("roomWaiting"))}</em></div>`;
+    return `<div class="room-row" data-role="${r}"><p>${esc(t(k))}<em>${esc(n ? t("roomConnected", { n }) : t("roomWaiting"))}</em></p><div class="copyrow"><input readonly value="${esc(url)}" aria-label="${esc(t(k))}"><button class="ghost small" data-copy>${esc(t("copy"))}</button></div></div>`;
   }).join("");
+  const ready = filled("A") && filled("B"), idle = !D || !cur();
+  $("btnRoomStart").hidden = !chosen || !idle;
+  $("btnRoomStart").disabled = !ready;
+  $("roomNeed").textContent = chosen && idle && !ready ? t("roomNeed") : "";
 }
-function closeRoom(){
+function closeRoom(msg){
   if (net.peer) net.peer.destroy();
-  net.role = "off"; net.peer = null; net.conns = []; renderRoom(); setBadge();
+  net.role = "off"; net.peer = null; net.conns = []; net.me = null; net.ready = false;
+  $("roomMsg").textContent = msg || ""; $("roomModal").hidden = !msg;
+  renderRoom(); setBadge();
 }
 function hostMsg(c, m){
   if (!m || typeof m !== "object") return;
   if (m.t === "hello") {
     if (c.role) return;
     const as = ["A", "B"].includes(m.as) ? m.as : "S";
-    if (as !== "S" && net.conns.some(x => x.role === as)) { c.send({ t: "deny" }); return; }
+    if (as !== "S" && filled(as)) { c.send({ t: "deny" }); return; }
     c.role = as; net.conns.push(c); c.send(snapshot()); renderRoom();
     return;
   }
@@ -822,21 +832,30 @@ function hostMsg(c, m){
   if (m.t === "sel" && canPick(m.id)) { select(m.id); renderGrid(); renderDraft(); }
   else if (m.t === "commit") commit(m.id);
 }
+const openRoomModal = () => { renderRoom(); $("roomModal").hidden = false; };
 $("btnCreateRoom").addEventListener("click", async () => {
-  if (net.role !== "off") return;
-  $("roomMsg").textContent = t("roomOpening");
+  if (net.role === "host") { openRoomModal(); return; }
+  $("roomMsg").textContent = t("roomOpening"); openRoomModal();
   try { await loadPeer(); } catch { $("roomMsg").textContent = t("roomNoLib"); return; }
   const id = "cd2k-" + (Math.random() * 36 ** 6 | 0).toString(36).padStart(6, "0");
-  net.role = "host"; net.room = id; net.conns = [];
+  net.role = "host"; net.room = id; net.conns = []; net.me = null;
   net.peer = new window.Peer(id);
-  net.peer.on("open", () => { $("roomMsg").textContent = t("roomReady"); renderRoom(); setBadge(); });
+  net.peer.on("open", () => { net.ready = true; $("roomMsg").textContent = ""; renderRoom(); setBadge(); });
   net.peer.on("connection", c => {
     c.on("data", m => hostMsg(c, m));
     c.on("close", () => { net.conns = net.conns.filter(x => x !== c); renderRoom(); });
   });
-  net.peer.on("error", e => { closeRoom(); $("roomMsg").textContent = peerErr(e); });
+  net.peer.on("error", e => closeRoom(peerErr(e)));
 });
-$("btnCloseRoom").addEventListener("click", () => { closeRoom(); $("roomMsg").textContent = ""; });
+$("roleBadge").addEventListener("click", () => { if (net.role === "host") openRoomModal(); });
+$("btnCloseRoomModal").addEventListener("click", () => { $("roomModal").hidden = true; });
+$("btnCloseRoom").addEventListener("click", () => closeRoom());
+$("roleCards").addEventListener("click", e => {
+  const b = e.target.closest("[data-me]"); if (!b) return;
+  net.me = b.dataset.me; renderRoom(); setBadge();
+  if (D && cur() && !$("draft").hidden) renderDraft();
+});
+$("btnRoomStart").addEventListener("click", () => { newDraft(); $("roomModal").hidden = true; });
 $("roomLinks").addEventListener("click", async e => {
   const b = e.target.closest("[data-copy]"); if (!b) return;
   const input = b.previousElementSibling;

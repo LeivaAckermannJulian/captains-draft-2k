@@ -234,3 +234,17 @@ td select{min-width:150px}
 .macts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .macts .small{min-height:32px;font-size:13px}
 @media (max-width:700px){.room-row{grid-template-columns:1fr auto}.room-row b,.room-row em{grid-column:1/-1}}
+
+.badge{min-height:32px;cursor:pointer}
+.rtag{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);min-height:15px}
+.tb-side.a .rtag{color:var(--a)}.tb-side.b .rtag{color:var(--b)}
+.roles{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+.rolecard{display:flex;flex-direction:column;align-items:center;gap:6px;width:130px;min-height:120px;padding:12px 8px;background:var(--panel2);border:2px solid var(--line);border-radius:12px;font-size:14px}
+.rolecard .ric{font-size:40px;line-height:1}
+.rolecard.on{border-color:var(--gold)}
+.rolecard:disabled:not(.on){opacity:.35}
+.room-row{display:block;margin:14px 0 0}
+.room-row p{margin:0 0 4px;color:var(--mute);font-size:14px}
+.room-row em{font-style:normal;color:var(--gold);font-size:13px;margin-left:6px}
+.copyrow{display:flex;gap:8px;align-items:center}
+.copyrow input{margin:0;font-size:14px}

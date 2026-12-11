@@ -26,7 +26,7 @@ Ratings are from memory, not from the game, so adjust them to your 2K version wi
 - **Rules**: each team only once across series, and a max total OVR per captain's picks (teams that make the limit impossible are disabled).
 - **History and stats**: every finished series is saved in this browser (captains, teams, bans, results); open **Stats** for the tables.
 - **Tournament**: single-elimination bracket for 2-16 captains; each match is a draft plus a series and the winner advances automatically.
-- **Online room**: *Create room* gives three links (Captain A, Captain B, spectators). The host page runs the draft; guests mirror it and captains act on their own turn. Connections use PeerJS (`vendor/peerjs.min.js`, MIT) with its free public broker, so only draft data travels; the host must keep the page open and the app must be reachable by the guests (host it anywhere static).
+- **Online draft** (aoe2cm style): *Create online draft* asks you to choose a role (host captain, guest captain or spectator) and gives you one URL for the other captain and one for spectators. When both captains are in, press *Start draft*. Each captain can only act on their own turn; the page that created the room runs the draft and must stay open. Connections use PeerJS (`vendor/peerjs.min.js`, MIT) with its free public broker, so only draft data travels.
 
 ## Tests
 

@@ -18,7 +18,7 @@
       <button data-lang="en" class="on">EN</button>
       <button data-lang="es">ES</button>
     </div>
-    <span id="roleBadge" class="badge" hidden></span>
+    <button id="roleBadge" class="badge" hidden></button>
     <button id="btnTour" class="ghost" data-i18n="tour">Tournament</button>
     <button id="btnStats" class="ghost" data-i18n="stats">Stats</button>
     <button id="btnRatings" class="ghost" data-i18n="editRatings">Edit ratings</button>
@@ -62,18 +62,6 @@
       <p class="hint" data-i18n="ovrCapHint"></p>
     </section>
 
-    <section class="card" id="roomCard">
-      <h2 data-i18n="room">Online room</h2>
-      <p class="hint" data-i18n="roomHint"></p>
-      <div id="roomOff"><button id="btnCreateRoom" class="ghost" data-i18n="roomCreate">Create room</button></div>
-      <div id="roomOn" hidden>
-        <div id="roomLinks"></div>
-        <button id="btnCloseRoom" class="ghost small" data-i18n="roomClose">Close room</button>
-      </div>
-      <p class="hint" id="roomMsg"></p>
-      <p class="hint" data-i18n="roomPrivacy"></p>
-    </section>
-
     <section class="card wide">
       <h2 data-i18n="poolTitle">Team pool</h2>
       <div class="cat-row"><span data-i18n="catsLabel">Teams to include</span><div class="seg" id="catSeg" role="group"></div></div>
@@ -112,6 +100,7 @@
   </div>
   <div class="start-row">
     <button id="btnResume" class="ghost" hidden data-i18n="resume">Resume saved draft</button>
+    <button id="btnCreateRoom" class="ghost" data-i18n="roomCreate">Create online draft</button>
     <button id="btnStart" class="primary" data-i18n="start">Start draft</button>
   </div>
 </main>
@@ -119,13 +108,13 @@
 <!-- SCREEN 2: DRAFT -->
 <main id="draft" class="screen" hidden>
   <div class="turnbar" id="turnbar">
-    <div class="tb-side a"><b id="tbNameA">A</b><span><em data-i18n="reserve">Reserve</em> <i id="resA">0:00</i></span></div>
+    <div class="tb-side a"><small class="rtag" id="tagA"></small><b id="tbNameA">A</b><span><em data-i18n="reserve">Reserve</em> <i id="resA">0:00</i></span></div>
     <div class="tb-mid">
       <div id="turnText">—</div>
       <div class="clock" id="clock">0:30</div>
       <div class="prog"><div id="progBar"></div></div>
     </div>
-    <div class="tb-side b"><b id="tbNameB">B</b><span><em data-i18n="reserve">Reserve</em> <i id="resB">0:00</i></span></div>
+    <div class="tb-side b"><small class="rtag" id="tagB"></small><b id="tbNameB">B</b><span><em data-i18n="reserve">Reserve</em> <i id="resB">0:00</i></span></div>
   </div>
 
   <div class="board">
@@ -203,6 +192,26 @@
 <main id="lobby" class="screen" hidden>
   <section class="card"><h2 data-i18n="lobbyTitle">Online draft</h2><p class="hint" id="lobbyMsg"></p></section>
 </main>
+
+<!-- MODAL: ONLINE ROOM -->
+<div class="modal" id="roomModal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 data-i18n="roleTitle">Choose your role</h2>
+      <button id="btnCloseRoomModal" class="ghost" data-i18n="close">Close</button>
+    </div>
+    <p class="hint" data-i18n="roleHint"></p>
+    <p class="hint" id="roomMsg"></p>
+    <div class="roles" id="roleCards"></div>
+    <div id="roomLinks"></div>
+    <p class="hint" id="roomNeed"></p>
+    <p class="hint" data-i18n="roomPrivacy"></p>
+    <div class="io-btns">
+      <button id="btnCloseRoom" class="ghost small" data-i18n="roomClose">Close room</button>
+      <button id="btnRoomStart" class="primary" hidden data-i18n="roomStart">Start draft</button>
+    </div>
+  </div>
+</div>
 
 <!-- MODAL: STATS -->
 <div class="modal" id="statsModal" hidden>
