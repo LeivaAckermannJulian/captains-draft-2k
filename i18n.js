@@ -93,6 +93,7 @@ const DICT = {
     askResetAll: "¿Restaurar los ratings de los 30 equipos a los valores de fábrica?"
   }
 };
+window.I18N_DICT = DICT; // exposed for tests
 let lang = "en";
 try { const v = JSON.parse(localStorage.getItem("cd2k.lang")); if (DICT[v]) lang = v; } catch {}
 window.getLang = () => lang;

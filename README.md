@@ -20,3 +20,12 @@ Static web app (HTML + CSS + vanilla JS, no build). Open `index.html` in a brows
 - `teams.js` — the 30 current teams; `teams-extra.js` — classic and all-time teams
 
 Ratings are from memory, not from the game, so adjust them to your 2K version with **Edit ratings**.
+
+## Tests
+
+```
+npm install
+npm test
+```
+
+The suite (`test/*.test.js`, Node's built-in runner + jsdom) loads the real `index.html` and scripts in a simulated browser, instruments them with Istanbul and prints a coverage table. The run fails if statements, branches, functions or lines drop below 98 %. An HTML report is written to `coverage/` (git-ignored).

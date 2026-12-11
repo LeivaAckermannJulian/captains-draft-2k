@@ -1,0 +1,19 @@
+{
+  "name": "captains-draft-2k",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Captains Mode style draft for NBA 2K",
+  "scripts": {
+    "pretest": "node test/clean.js",
+    "test": "node --test \"test/*.test.js\"",
+    "posttest": "node test/report.js"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "istanbul-lib-coverage": "^3.2.2",
+    "istanbul-lib-instrument": "^6.0.3",
+    "istanbul-lib-report": "^3.0.1",
+    "istanbul-reports": "^3.2.0",
+    "jsdom": "^31.2.0"
+  }
+}

@@ -4,3 +4,5 @@ node_modules/
 
 /logos/*
 !/logos/README.md
+coverage/
+.coverage/

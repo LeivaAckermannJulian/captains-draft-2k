@@ -68,8 +68,6 @@ if (!cfg.cats.length) cfg.cats = ["current"];
 cfg.poolMax = Math.max(1, Math.min(teams.length, parseInt(cfg.poolMax) || 30));
 cfg.pool = (Array.isArray(cfg.pool) ? cfg.pool : allIds()).filter((id, i, a) => team(id) && cfg.cats.includes(team(id).cat) && a.indexOf(id) === i).slice(0, cfg.poolMax);
 
-const capName = c => (c === "A" ? cfg.nameA : cfg.nameB) || t(c === "A" ? "capA" : "capB");
-
 function readCfg(){
   cfg.nameA = $("nameA").value.trim();
   cfg.nameB = $("nameB").value.trim();
@@ -233,7 +231,7 @@ setInterval(tick, 200);
 
 const fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 function renderClock(){
-  const st = cur(); if (!st) return;
+  const st = cur();
   const c = $("clock");
   $("resA").textContent = fmt(D.reserve.A); $("resB").textContent = fmt(D.reserve.B);
   if (!D.timerOn) { c.textContent = "∞"; c.className = "clock"; $("progBar").style.width = "100%"; return; }
@@ -341,7 +339,7 @@ function renderSeries(){
 
 /* ---------- Ratings ---------- */
 function renderRatings(){
-  const id = $("rTeam").value || teams[0].id, tm = team(id);
+  const tm = team($("rTeam").value);
   $("rForm").innerHTML = `<div class="rteam">${crest(tm, true)}<label><span>${esc(t("ovrTeam"))}</span><input type="number" min="40" max="99" id="rOvr" value="${tm.ovr}"></label><div class="hint">${esc(t("avgStarters"))}: <b id="rAvg">${avgStart(tm)}</b></div></div>
     <div class="rrow headr"><span>${esc(t("starter"))}</span><span>${esc(t("pos"))}</span><span>${esc(t("ovr"))}</span></div>` +
     tm.starters.map((p, i) => `<div class="rrow"><input data-p="${i}" data-f="0" value="${esc(p[0])}" aria-label="${esc(t("starterName", { n: i + 1 }))}"><input data-p="${i}" data-f="1" value="${esc(p[1])}" maxlength="5" aria-label="${esc(t("starterPos", { n: i + 1 }))}"><input data-p="${i}" data-f="2" type="number" min="40" max="99" value="${Number(p[2]) || ""}" aria-label="${esc(t("starterOvr", { n: i + 1 }))}"></div>`).join("");
@@ -468,7 +466,7 @@ $("btnRandomize").addEventListener("click", () => {
   const n = D.games.length;
   const pick = cap => shuffle(D.actions.filter(a => a.cap === cap && a.act === "pick").map(a => a.teamId)).slice(0, n);
   const a = pick("A"), b = pick("B");
-  D.games = D.games.map((g, i) => ({ a: a[i] || "", b: b[i] || "", w: "" }));
+  D.games = D.games.map((g, i) => ({ a: a[i], b: b[i], w: "" }));
   save(); renderSeries(); beep(700, .1);
 });
 $("btnClearGames").addEventListener("click", () => { if (!D || !D.games) return; D.games = D.games.map(() => ({ a: "", b: "", w: "" })); save(); renderSeries(); });
@@ -514,7 +512,7 @@ $("btnImport").addEventListener("click", () => {
   try {
     const data = JSON.parse($("ioText").value); let n = 0;
     for (const [id, v] of Object.entries(data)) {
-      if (!team(id) || typeof v !== "object") continue;
+      if (!team(id) || !v || typeof v !== "object") continue;
       const ovr = parseInt(v.ovr);
       const st = Array.isArray(v.starters) && v.starters.length === 5
         ? v.starters.map(p => [String(p[0] ?? "").slice(0, 40), String(p[1] ?? "").slice(0, 5), parseInt(p[2]) || 0]) : null;
