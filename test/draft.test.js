@@ -52,7 +52,7 @@ test("confirm bans the selected team and passes the turn", async t => {
   app.click("#btnConfirm");
   assert.ok(tile(app, id).classList.contains("used"));
   assert.ok(tile(app, id).classList.contains("ban-A"));
-  assert.equal(tile(app, id).querySelector(".tag").textContent, "ban");
+  assert.equal(tile(app, id).querySelector(".tag").querySelector("b").textContent, "BAN");
   assert.equal(app.$("turnText").textContent, "Captain B — bans (2/6)");
   assert.equal(app.$("btnUndo").disabled, false);
   assert.equal(app.$("btnConfirm").disabled, true);
@@ -386,4 +386,18 @@ test("a saved draft from before matchups existed opens the summary without a ser
   app.click("#btnResume");
   assert.ok(app.visible("summary"));
   assert.equal(app.$("seriesCard").hidden, true);
+});
+
+test("used teams are stamped BAN or PICK with the captain's name", async t => {
+  const app = await boot(t);
+  app.set("#nameA", "Ana"); app.set("#nameB", "Beto");
+  app.click("#btnStart");
+  const steps = app.ls("cd2k.draft").steps;
+  for (let i = 0; i <= steps.findIndex(s => s.act === "pick"); i++) app.pickFirst();
+  const done = app.ls("cd2k.draft").actions;
+  for (const a of done) {
+    const tag = app.q(`#grid .tile[data-id="${a.teamId}"] .tag`);
+    assert.equal(tag.querySelector("b").textContent, a.act === "ban" ? "BAN" : "PICK");
+    assert.equal(tag.querySelector("small").textContent, a.cap === "A" ? "Ana" : "Beto");
+  }
 });

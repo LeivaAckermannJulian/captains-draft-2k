@@ -330,8 +330,8 @@ function renderSide(cap){
   };
   const picks = mine.filter(s => s.act === "pick"), bans = mine.filter(s => s.act === "ban");
   const got = picks.map(s => D.actions[s.i]).filter(Boolean).map(a => team(a.teamId));
-  el.innerHTML = `<h3>${esc(t("titlePicks"))}</h3><div class="slots">${picks.map(s => slot(s, "pick")).join("")}</div>` +
-    (bans.length ? `<h3>${esc(t("titleBans"))}</h3><div class="bans">${bans.map(s => slot(s, "ban")).join("")}</div>` : "") +
+  el.innerHTML = `<h3 class="h-pick">${esc(t("titlePicks"))}</h3><div class="slots">${picks.map(s => slot(s, "pick")).join("")}</div>` +
+    (bans.length ? `<h3 class="h-ban">${esc(t("titleBans"))}</h3><div class="bans">${bans.map(s => slot(s, "ban")).join("")}</div>` : "") +
     (D.ovrCap ? `<div class="avg">${esc(t("capLeft", { left: D.ovrCap - spent(cap), cap: D.ovrCap }))}</div>` : "") +
     (got.length ? `<div class="avg">${esc(t("avgOvr"))} <b>${Math.round(got.reduce((s, tm) => s + tm.ovr, 0) / got.length)}</b></div>` : "");
 }
@@ -343,7 +343,7 @@ function renderGrid(){
   $("grid").innerHTML = list.map(tm => {
     const s = statusOf(tm.id), over = !s && !ok.has(tm.id);
     const cls = s ? ` used ${s.act}-${s.cap}` : over ? " over" : tm.id === sel ? " sel" : "";
-    const tag = s ? `<span class="tag">${s.act === "ban" ? "ban" : "pick"}</span>` : "";
+    const tag = s ? `<span class="tag"><b>${s.act === "ban" ? "BAN" : "PICK"}</b><small>${esc(nameOf(s.cap))}</small></span>` : "";
     return `<div class="tile${cls}" data-id="${tm.id}" tabindex="${s || over ? -1 : 0}" role="button" aria-label="${esc(tm.name)} OVR ${tm.ovr}${s ? " (" + esc(t("unavailable")) + ")" : over ? " (" + esc(t("overCap")) + ")" : ""}"${over ? ` title="${esc(t("overCap"))}"` : ""}>${tag}${crest(tm)}<div class="nm">${esc(tm.name)}</div><div class="ov">${tm.ovr}<small>OVR</small></div></div>`;
   }).join("");
 }
