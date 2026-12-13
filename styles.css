@@ -94,7 +94,7 @@ label input,label select{margin-top:4px;color:var(--ink)}
 .tb-side.on{animation:pulse 1.4s ease-in-out infinite}
 .tb-mid{text-align:center;min-width:200px}
 #turnText{font-family:var(--head);font-size:clamp(16px,2vw,22px);text-transform:uppercase}
-#turnText.A{color:var(--a)}#turnText.B{color:var(--b)}
+#turnText.ban{color:var(--ban)}#turnText.pick{color:var(--pick)}
 .clock{font-family:var(--head);font-size:clamp(36px,5vw,56px);line-height:1;font-variant-numeric:tabular-nums}
 .clock.low{color:var(--ban)}
 .clock.reserve{color:var(--gold)}

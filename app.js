@@ -295,7 +295,7 @@ function renderDraft(){
   $("tbNameA").textContent = nameOf("A"); $("tbNameB").textContent = nameOf("B");
   $("tagA").textContent = roleTag("A"); $("tagB").textContent = roleTag("B");
   $("turnText").textContent = `${nameOf(st.cap)} — ${t(st.act === "ban" ? "turnBan" : "turnPick")} (${D.actions.length + 1}/${D.steps.length})`;
-  $("turnText").className = st.cap;
+  $("turnText").className = st.act;
   document.querySelector(".tb-side.a").classList.toggle("on", st.cap === "A");
   document.querySelector(".tb-side.b").classList.toggle("on", st.cap === "B");
   $("btnConfirm").textContent = t(st.act === "ban" ? "confirmBan" : "confirmPick");

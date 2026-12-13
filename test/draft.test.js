@@ -12,7 +12,7 @@ test("starting shows the draft screen with the first ban, 30 tiles sorted by OVR
   app.click("#btnStart");
   assert.ok(app.visible("draft") && !app.visible("setup"));
   assert.equal(app.$("turnText").textContent, "Captain A — bans (1/6)");
-  assert.equal(app.$("turnText").className, "A");
+  assert.equal(app.$("turnText").className, "ban");
   assert.equal(tiles(app).length, 30);
   const ovrs = tiles(app).map(x => +x.querySelector(".ov").firstChild.textContent);
   assert.deepEqual(ovrs, [...ovrs].sort((a, b) => b - a));
@@ -400,4 +400,13 @@ test("used teams are stamped BAN or PICK with the captain's name", async t => {
     assert.equal(tag.querySelector("b").textContent, a.act === "ban" ? "BAN" : "PICK");
     assert.equal(tag.querySelector("small").textContent, a.cap === "A" ? "Ana" : "Beto");
   }
+});
+
+test("the turn banner is marked as ban or pick", async t => {
+  const app = await boot(t);
+  app.click("#btnStart");
+  const steps = app.ls("cd2k.draft").steps;
+  assert.equal(app.$("turnText").className, "ban");
+  for (let i = 0; i < steps.findIndex(s => s.act === "pick"); i++) app.pickFirst();
+  assert.equal(app.$("turnText").className, "pick");
 });
